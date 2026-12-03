@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICD-10 Lookup — Nextcare</title>
+<style>
+  :root { --ink:#0f2e2b; --muted:#5b6b6a; --line:#dde5e4; --brand:#0e6f63; --bg:#f4f7f7; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--brand); color:#fff; padding:14px 18px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header a { color:#fff; font-size:13px; text-decoration:none; opacity:.9; }
+  main { max-width:900px; margin:0 auto; padding:18px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  .row { display:flex; gap:8px; }
+  input[type=text] { flex:1; padding:12px 14px; font-size:16px; border:1px solid var(--line); border-radius:10px; }
+  button { padding:12px 18px; font-size:15px; border:0; border-radius:10px; background:var(--brand); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:default; }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; line-height:1.6; }
+  .status { margin-top:14px; font-size:14px; color:var(--muted); }
+  ul.results { list-style:none; margin:14px 0 0; padding:0; }
+  ul.results li { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:8px; background:#fff; }
+  .code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:700; color:var(--brand); font-size:15px; }
+  .en { margin-top:4px; font-size:15px; }
+  .badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; background:#eef6f5; color:var(--brand); margin-inline-start:8px; }
+  .note { margin-top:16px; font-size:12px; color:var(--muted); line-height:1.7; border-top:1px dashed var(--line); padding-top:12px; }
+  .err { color:#b3261e; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ICD-10 Lookup · البحث في التصنيف الدولي للأمراض</h1>
+  <a href="/">← التطبيق / App</a>
+</header>
+<main>
+  <div class="card">
+    <label for="q">اكتب التشخيص بالعربي أو بالإنجليزي، أو اكتب الكود مباشرة — Type a diagnosis in Arabic or English, or a code</label>
+    <div class="row">
+      <input id="q" type="text" autocomplete="off" placeholder="مثال: السكر / داء السكري / diabetes mellitus type 2 / E11">
+      <button id="go">بحث / Search</button>
+    </div>
+    <div class="hint">أمثلة: «السكر»، «الضغط»، «التهاب رئوي»، «appendicitis»، «I10». النتائج مرتبة، والكود النهائي تختاره أنت.</div>
+    <div id="status" class="status"></div>
+    <ul id="results" class="results"></ul>
+    <div class="note">
+      الكودات والوصف الإنجليزي مأخوذة من قائمة WHO ICD-10 (2019) المضمّنة داخل التطبيق. التطبيق لا يخترع كودات ولا يختار كودًا تلقائيًا، ولا يصدر أي قرار تغطية أو موافقة — أنت من يؤكد الكود.
+      <br>
+      Codes and English descriptions come from the WHO ICD-10 (2019) list bundled with the app. Nothing is generated or auto-selected, and no coverage decision is made here — you confirm the code.
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  var input = document.getElementById('q');
+  var button = document.getElementById('go');
+  var statusEl = document.getElementById('status');
+  var listEl = document.getElementById('results');
+
+  function token() { return localStorage.getItem('nc_token') || ''; }
+
+  function render(data) {
+    listEl.innerHTML = '';
+    if (!data.results || !data.results.length) {
+      statusEl.textContent = 'لا توجد نتائج مطابقة. جرّب كلمة أخرى. / No matching codes. Try another term.';
+      return;
+    }
+    var extra = data.mode === 'arabic' && data.arabicTerms && data.arabicTerms.length
+      ? ' · مصطلحات مطابقة: ' + data.arabicTerms.join('، ')
+      : '';
+    statusEl.textContent = 'عدد النتائج: ' + data.total + extra;
+    data.results.forEach(function (r) {
+      var li = document.createElement('li');
+      var head = document.createElement('div');
+      var code = document.createElement('span');
+      code.className = 'code';
+      code.textContent = r.code;
+      head.appendChild(code);
+      var badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = 'ICD-10';
+      head.appendChild(badge);
+      li.appendChild(head);
+      var en = document.createElement('div');
+      en.className = 'en';
+      en.dir = 'ltr';
+      en.textContent = r.en;
+      li.appendChild(en);
+      listEl.appendChild(li);
+    });
+  }
+
+  async function run() {
+    var q = input.value.trim();
+    if (!q) { input.focus(); return; }
+    button.disabled = true;
+    statusEl.className = 'status';
+    statusEl.textContent = '...جارٍ البحث / searching';
+    listEl.innerHTML = '';
+    try {
+      var res = await fetch('/api/icd10/search?q=' + encodeURIComponent(q) + '&limit=20', {
+        headers: { Authorization: 'Bearer ' + token() }
+      });
+      var data = await res.json();
+      if (!res.ok || !data.success) {
+        statusEl.className = 'status err';
+        statusEl.textContent = data.message || ('خطأ في البحث (' + res.status + ')');
+        return;
+      }
+      render(data);
+    } catch (e) {
+      statusEl.className = 'status err';
+      statusEl.textContent = 'تعذر الاتصال بالخادم / Could not reach the server';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  button.addEventListener('click', run);
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+  if (!token()) {
+    statusEl.className = 'status err';
+    statusEl.textContent = 'سجّل الدخول في التطبيق أولًا ثم ارجع لهذه الصفحة. / Sign in to the app first, then come back.';
+  }
+})();
+</script>
+</body>
+</html>
