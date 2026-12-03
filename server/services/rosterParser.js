@@ -10,6 +10,11 @@ function workMode(cell,fallback){
  return 'Unspecified';
 }
 const OFF = /^(off|leave|annual leave|rest|اجازة|إجازة|راحة|عطلة|-)$/i;
+// Public holidays and sick days used to fail as "unknown shift code".
+// A holiday cell is a non-working day for that person (no shift row), so the day
+// stays free for a swap; a sick cell is recorded as leave, which a swap cannot use.
+const PH = /^(ph|p\.?h\.?|public holiday|bank holiday|holiday|عطلة رسمية|عطلة عامة|عيد|اجازة رسمية|إجازة رسمية)$/i;
+const SICK = /^(sick|sick leave|sl|إجازة مرضية|اجازة مرضية|مرضية|مرضى|مرضي)$/i;
 const clean = v => String(v == null ? '' : v).trim();
 function value(cell) {
   const v = cell.value;
@@ -45,7 +50,7 @@ async function parse(buffer, sheetName, mappings={}, people={}, fallback='Auto')
   const head=ws.getRow(1).values.slice(1).map(header), cols={};head.forEach((v,i)=>cols[v]=i+1);
   if(!cols.email&&!cols.name)throw new Error('First row must contain Email or Officer. Staff must have registered accounts.');
   const rows=[],errors=[],unmatched=new Set(),names=new Set();let off=0;const warnings=[];
-  const add=(r,d,s,e,t,dep,n,mode)=>{try{const startTime=time(s),endTime=time(e);if(startTime===endTime&&t!=='AnnualLeave')throw new Error('Start and end cannot be identical.'); const type=clean(t)||typeFor(startTime,endTime);if(!['Morning','Afternoon','Night','Half','AnnualLeave'].includes(type))throw new Error('Type must be Morning, Afternoon, Night or Half.');rows.push({row:r,email:clean(n).toLowerCase(),date:date(d),startTime,endTime,type,department:clean(dep),workMode:mode||'Unspecified'});}catch(err){errors.push({row:r,message:err.message});}};
+  const add=(r,d,s,e,t,dep,n,mode)=>{try{const startTime=time(s),endTime=time(e);if(startTime===endTime&&!['AnnualLeave','SickLeave'].includes(t))throw new Error('Start and end cannot be identical.'); const type=clean(t)||typeFor(startTime,endTime);if(!['Morning','Afternoon','Night','Half','AnnualLeave','SickLeave'].includes(type))throw new Error('Type must be Morning, Afternoon, Night, Half, AnnualLeave or SickLeave.');rows.push({row:r,email:clean(n).toLowerCase(),date:date(d),startTime,endTime,type,department:clean(dep),workMode:mode||'Unspecified'});}catch(err){errors.push({row:r,message:err.message});}};
   const long=!!cols.date;
   if(long&&(!cols.start||!cols.end))throw new Error('Row format needs Email, Date, Start and End columns.');
   const dates=[];
@@ -61,7 +66,7 @@ async function parse(buffer, sheetName, mappings={}, people={}, fallback='Auto')
       if(!clean(email)){errors.push({row:r,message:'Missing email.'});continue;}
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(email))){errors.push({row:r,message:'Invalid email.'});continue;}
       if(long)add(r,get(cols.date),get(cols.start),get(cols.end),get(cols.type),dep,email);
-      else for(const d of dates){const v=clean(get(d.col));if(!v||OFF.test(v)){off++;continue;}const mode=workMode(row.getCell(d.col),fallback);if(/^AN$/i.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified');continue;}const mapped=mappings[v];if(mapped&&mapped.skip===true){off++;continue;}if(mapped)add(r,d.date,mapped.start,mapped.end,mapped.type,dep,email,mode);else{
+      else for(const d of dates){const v=clean(get(d.col));if(!v||OFF.test(v)){off++;continue;}const mode=workMode(row.getCell(d.col),fallback);if(PH.test(v)){off++;continue;}if(SICK.test(v)){add(r,d.date,'00:00','00:00','SickLeave',dep,email,'Unspecified');continue;}if(/^AN$/i.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified');continue;}const mapped=mappings[v];if(mapped&&mapped.skip===true){off++;continue;}if(mapped)add(r,d.date,mapped.start,mapped.end,mapped.type,dep,email,mode);else{
         for(const segment of v.split('/')){const m=segment.trim().match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/);if(m)add(r,d.date,m[1],m[2],'',dep,email,mode);else errors.push({row:r,message:`${d.date}: unknown shift code "${v.slice(0,25)}". Define its hours or explicitly skip it.`});}
       }}
 
