@@ -123,3 +123,21 @@ async function approveMember(id){const u=TEAM.find(x=>x.id===id);if(!u)return;co
 async function rejectMember(id){if(!confirm('Reject this registration?'))return;try{await api('/users/'+id,{method:'PATCH',body:JSON.stringify({membership:'rejected',isActive:false})});await realReload();}catch(e){toast('error',e.message);}}
 
 {const script=document.createElement('script');script.src='/membership.js';document.body.appendChild(script);}
+
+
+// ICD-10 lookup entry point in the sidebar (page lives at /icd10.html).
+(function () {
+  function addIcdLink() {
+    var host = document.getElementById('ne') || document.querySelector('.nav');
+    if (!host || document.getElementById('icd10NavBtn')) return;
+    var b = document.createElement('button');
+    b.className = 'ni';
+    b.id = 'icd10NavBtn';
+    b.innerHTML = '<span class="nic">🩺</span> ICD-10 Lookup';
+    b.onclick = function () { location.href = '/icd10.html'; };
+    host.appendChild(b);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addIcdLink);
+  else addIcdLink();
+  setTimeout(addIcdLink, 1200);
+})();
