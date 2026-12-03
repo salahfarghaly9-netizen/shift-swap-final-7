@@ -128,7 +128,7 @@ async function rejectMember(id){if(!confirm('Reject this registration?'))return;
 // ICD-10 lookup entry point in the sidebar (page lives at /icd10.html).
 (function () {
   function addIcdLink() {
-    var host = document.getElementById('ne') || document.querySelector('.nav');
+    var host = document.querySelector('.nav') || document.getElementById('ne');
     if (!host || document.getElementById('icd10NavBtn')) return;
     var b = document.createElement('button');
     b.className = 'ni';
