@@ -47,12 +47,3 @@ router.post('/:id/reset-password', managerOnly, async (req, res) => {
   } catch(err) { res.status(500).json({success:false,message:err.message}); }
 });
 module.exports = router;
-router.delete('/:id/purge-test-account', managerOnly, async (req, res) => {
-  try {
-    const u = await User.findById(req.params.id);
-    if (!u) return res.status(404).json({ success: false, message: 'User not found' });
-    if (!/^swap\.test\./i.test(u.email || '')) return res.status(400).json({ success: false, message: 'Only test accounts can be purged' });
-    await User.deleteOne({ _id: u._id });
-    res.json({ success: true, message: 'Purged ' + u.email });
-  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
-});
