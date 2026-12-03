@@ -37,6 +37,7 @@ app.use('/api/calendar',      require('./routes/googleCalendar'));
 app.use('/api/shift-notes',   require('./routes/shiftNotes'));
 app.use('/api/trades',        require('./routes/swapTrade'));
 app.use('/api/quotes',        require('./routes/dailyQuote'));
+app.use('/api/icd10',        require('./routes/icd10'));
 
 app.get('/api/health', (_req, res) => res.json({
   success:true, app:'Nextcare — Shift Swap System',
