@@ -20,7 +20,7 @@ return start;
 async function reminders(now=new Date()){
  const users=await User.find({isActive:true,$or:[{role:'manager'},{membership:'approved'}],reminderMinutes:{$in:[15,30,60,120]}});
  let sent=0;
- for(const u of users){const shifts=await Shift.find({user:u._id,type:{$nin:['AnnualLeave','SickLeave','Training']},date:{$gte:new Date(now.getTime()-86400000),$lte:new Date(now.getTime()+172800000)}});
+ for(const u of users){const shifts=await Shift.find({user:u._id,type:{$nin:['AnnualLeave','SickLeave']},date:{$gte:new Date(now.getTime()-86400000),$lte:new Date(now.getTime()+172800000)}});
  for(const s of shifts){
  // Roster dates/times are Cairo wall-clock values, including DST.
  const start=cairoStart(s);
