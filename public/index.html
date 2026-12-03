@@ -1091,7 +1091,7 @@ body {
 
         <!-- SWAP REQUESTS -->
         <div class="pg" id="pg-swaps">
-          <div class="ph"><h2>Swap Requests</h2><p>Open requests from your team — click Accept to cover a colleague</p></div>
+          <div class="ph"><h2>Swap Requests</h2><p>Open requests from your team — click Accept to cover a colleague</p><p class="muted" style="max-width:640px">Days off and public holidays can be taken in a swap. A day recorded as annual leave or sick leave cannot be offered or taken.</p></div>
           <div class="flt">
             <button class="chip on" onclick="flt('all',this)">All</button>
             <button class="chip"    onclick="flt('Urgent',this)">🔴 Urgent</button>
@@ -1103,7 +1103,7 @@ body {
 
         <!-- POST SWAP -->
         <div class="pg" id="pg-post">
-          <div class="ph"><h2>Post Swap Request</h2><p>Offer your shift to the team</p></div>
+          <div class="ph"><h2>Post Swap Request</h2><p>Offer your shift to the team</p><p class="muted" style="max-width:640px">Your own days off and public holidays stay free to take someone else's shift. Annual leave and sick leave days are not offered and cannot be taken.</p></div>
           <div class="fb" style="max-width:540px">
             <div class="fg"><label class="fl">Select shift to offer ★</label><select class="fsl" id="p-sh"></select><div class="fh">Only your upcoming confirmed shifts</div></div>
             <div class="fg"><label class="fl">Reason</label><textarea class="ftx" id="p-re" placeholder="e.g. family event, medical appointment..."></textarea></div>
@@ -1860,6 +1860,9 @@ let REAL=false, TEAM=[], WEEK='';
 const TOK_KEY='nc_token';
 const DEMO_ONLY_PAGES=['gcal','notes','planner','trade','bday'];
 function tok(){return localStorage.getItem(TOK_KEY)||'';}
+// Which roster days a swap may use: days off and public holidays yes, annual and sick leave never.
+function isLeaveType(t){return t==='AnnualLeave'||t==='SickLeave';}
+function swappableType(t){return !isLeaveType(t);}
 async function api(path,opt={}){
   const headers={'Content-Type':'application/json'};
   if(tok())headers.Authorization='Bearer '+tok();
@@ -2099,7 +2102,7 @@ function rShTb(){
       <td>${tpB(s.t)}</td>
       <td>${ME.dept}</td>
       <td>${stB(s.st)}</td>
-      <td>${s.st==='Confirmed'&&s.t!=='AnnualLeave'?'<button class="btn btn-xs" onclick="offerShift(\''+s.id+'\')">Offer Swap</button>':'—'}</td>
+      <td>${s.st==='Confirmed'&&swappableType(s.t)?'<button class="btn btn-xs" onclick="offerShift(\''+s.id+'\')">Offer Swap</button>':'—'}</td>
     </tr>`).join('');
 }
 
@@ -2154,7 +2157,7 @@ async function withdrawSw(id){
 
 function rPost(){
   document.getElementById('p-sh').innerHTML='<option value="">— Choose a shift to offer —</option>'+
-    MY_SH.map((s,i)=>({...s,originalIndex:i})).filter(s=>s.st==='Confirmed'&&s.t!=='AnnualLeave').map((s)=>`<option value="${s.originalIndex}">${fd(s.date)} · ${s.s}–${s.e} (${s.t})</option>`).join('');
+    MY_SH.map((s,i)=>({...s,originalIndex:i})).filter(s=>s.st==='Confirmed'&&swappableType(s.t)).map((s)=>`<option value="${s.originalIndex}">${fd(s.date)} · ${s.s}–${s.e} (${s.t})</option>`).join('');
 }
 
 async function postSwap(){
@@ -3176,7 +3179,7 @@ function initTradePage() {
   const sel = document.getElementById('tp-shift');
   if (!sel.options.length) {
     sel.innerHTML = '<option value="">— Select a shift to offer —</option>' +
-      MY_SH.map((s,i)=>({...s,originalIndex:i})).filter(s=>s.st==='Confirmed'&&s.t!=='AnnualLeave').map((s)=>
+      MY_SH.map((s,i)=>({...s,originalIndex:i})).filter(s=>s.st==='Confirmed'&&swappableType(s.t)).map((s)=>
         `<option value="${s.originalIndex}">${fd(s.date)} · ${s.s}–${s.e} (${s.t})</option>`).join('');
   }
   renderMarket();
@@ -3700,4 +3703,4 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); 
 </script>
 <script src="/roster.js"></script>
 </body>
-</html>
+                                                                                                                          </html>
