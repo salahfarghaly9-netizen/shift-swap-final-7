@@ -4,7 +4,8 @@ const SwapRequest  = require('../models/SwapRequest');
 const Shift        = require('../models/Shift');
 const User         = require('../models/User');
 const Notification = require('../models/Notification');
-const { protect, managerOnly } = require('../middleware/auth');
+const {protect, managerOnly } = require('../middleware/auth');
+const {isLeave,offerBlockReason,assertCanTake} = require('../services/dayRules');
 const Setting = require('../models/AppSetting');
 const router = express.Router();
 router.use(protect);
@@ -15,6 +16,8 @@ async function swapPolicy(){return (await Setting.findOne({key:'marketPolicy'}))
 function visibleSwap(doc,user){if(user.role==='manager')return doc;const s=doc.toObject?doc.toObject():doc;const person=p=>p?{_id:p._id,name:p.name,department:p.department}:null;const shift=p=>p?{_id:p._id,date:p.date,startTime:p.startTime,endTime:p.endTime,type:p.type,department:p.department,workMode:p.workMode,status:p.status}:null;return {_id:s._id,requester:person(s.requester),acceptor:person(s.acceptor),requesterShift:shift(s.requesterShift),acceptorShift:shift(s.acceptorShift),status:s.status,mode:s.mode,reason:s.reason,availableTimes:s.availableTimes,urgency:s.urgency,createdAt:s.createdAt,updatedAt:s.updatedAt};}
 
 const {notify,cairoStart}=require('../services/notificationService');
+// Wall-clock span of one roster shift, in epoch ms (Cairo time).
+function span(s){const a=+cairoStart(s);const [sh,sm]=s.startTime.split(':').map(Number),[eh,em]=s.endTime.split(':').map(Number);let d=(eh*60+em)-(sh*60+sm);if(d<=0)d+=1440;return [a,a+d*60000];}
 
 router.get('/stats/summary', managerOnly, async (req, res) => {
   try {
@@ -72,7 +75,8 @@ router.post('/', [body('shiftId').notEmpty(), body('urgency').optional().isIn(['
     if (!shift) return res.status(404).json({success:false,message:'Shift not found'});
     if (shift.user.toString()!==req.user._id.toString()) return res.status(403).json({success:false,message:"This shift doesn't belong to you"});
     if(cairoStart(shift)<=new Date())return res.status(400).json({success:false,message:'Shift has already started.'});
-    if(['AnnualLeave','SickLeave','Training'].includes(shift.type))return res.status(400).json({success:false,message:'Annual leave cannot be offered for coverage'});
+    const offerBlock=offerBlockReason(shift.type);
+    if(offerBlock)return res.status(400).json({success:false,message:offerBlock});
     if (shift.status==='Swapped') return res.status(400).json({success:false,message:'Shift already swapped'});
     if(await require('../models/MarketOffer').exists({shift:shift._id,status:{$in:['Open','Matched']}}))return res.status(409).json({success:false,message:'This shift has an active market offer.'});
     const existing = await SwapRequest.findOne({$or:[{requesterShift:shift._id},{acceptorShift:shift._id}],status:{$in:['Open','Proposed','Accepted']}});
@@ -110,8 +114,12 @@ router.post('/:id/accept', async (req, res) => {
     if (swap.status!=='Open') return res.status(400).json({success:false,message:'Swap not open'});
     if (swap.requester._id.toString()===req.user._id.toString()) return res.status(400).json({success:false,message:"Can't accept your own swap"});
     const source=await Shift.findById(swap.requesterShift);if(!source||cairoStart(source)<=new Date())return res.status(409).json({success:false,message:'Shift has already started or was removed.'});
+    // The taker may be off that day or on a public holiday; leave days are excluded.
+    await assertCanTake(req.user._id,...span(source),null,'You');
     if(swap.mode==='Exchange'){
-      const offered=await Shift.findOne({_id:req.body.shiftId,user:req.user._id,status:'Confirmed',type:{$nin:['AnnualLeave','SickLeave','Training']}});
+      const offered=await Shift.findOne({_id:req.body.shiftId,user:req.user._id,status:'Confirmed'});
+      const offeredBlock=offered?offerBlockReason(offered.type):null;
+      if(offeredBlock)return res.status(400).json({success:false,message:offeredBlock});
       if(offered&&cairoStart(offered)<=new Date())return res.status(400).json({success:false,message:'Choose a future shift.'});
       if(offered&&await require('../models/MarketOffer').exists({shift:offered._id,status:{$in:['Open','Matched']}}))return res.status(409).json({success:false,message:'This shift has an active market offer.'});
       if(!offered) return res.status(400).json({success:false,message:'Choose your own confirmed working shift.'});
@@ -164,11 +172,14 @@ async function executeSwap(swapId, actor, note){
       const beforeShift=shift.toObject();
       const other=current.mode==='Exchange'?await Shift.findById(current.acceptorShift).session(session):null;
       const beforeOther=other?.toObject();
-      if(current.mode==='Exchange'&&(!current.consentAt||!other||String(other.user)!==String(target._id)||other.status!=='Confirmed'||['AnnualLeave','SickLeave','Training'].includes(other.type)))throw new Error('Both employees must consent to unchanged shifts.');
+      if(current.mode==='Exchange'&&(!current.consentAt||!other||String(other.user)!==String(target._id)||other.status!=='Confirmed'||isLeave(other.type)))throw new Error('Both employees must consent to unchanged shifts.');
       if(other&&cairoStart(other)<=new Date())throw new Error('Counter shift has already started.');
       if(other){const snapshot=current.consentSnapshot;const same=(x,y)=>y&&new Date(x.date).getTime()===new Date(y.date).getTime()&&['startTime','endTime','workMode','department','type'].every(k=>x[k]===y[k]);if(!snapshot||!same(shift,snapshot.a)||!same(other,snapshot.b))throw new Error('Shift details changed since consent. Start a new request so both employees can review.');}
       const excluded=[shift._id,...(other?[other._id]:[])];
       const {overlap}=require('./rosterImport');
+      const shiftLeave=offerBlockReason(shift.type);if(shiftLeave)throw new Error(shiftLeave);
+      await assertCanTake(target._id,...span(shift),session,target.name||'This employee');
+      if(other)await assertCanTake(current.requester,...span(other),session,'The requester');
       const candidates=await Shift.find({user:target._id,_id:{$nin:excluded}}).session(session);
       if(candidates.some(x=>overlap(x,shift)))throw new Error('Acceptor already has an overlapping shift.');
       if(other){const mine=await Shift.find({user:current.requester,_id:{$nin:excluded}}).session(session);if(mine.some(x=>overlap(x,other)))throw new Error('Requester already has an overlapping shift.');other.user=current.requester;other.status='Confirmed';await other.save({session});}
