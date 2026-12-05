@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema({
   isActive:   { type:Boolean, default:true },
   calendarTokenHash:{type:String,select:false,index:true},
   reminderMinutes:{type:Number,enum:[0,15,30,60,120],default:0},
+  emailNotifications:{type:Boolean,default:true},
   pushSubscriptions:{type:[mongoose.Schema.Types.Mixed],default:[],select:false},
   swapStats:  { sent:{type:Number,default:0}, received:{type:Number,default:0}, completed:{type:Number,default:0} }
 }, { timestamps:true });
