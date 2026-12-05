@@ -989,7 +989,7 @@ body {
         <div id="ne">
           <span class="nl">Overview</span>
           <button class="ni on" data-p="dash"     onclick="go('dash')">    <span class="nic">⊞</span> Dashboard</button>
-          <button class="ni"    data-p="shifts"   onclick="go('shifts')">  <span class="nic">📅</span> My Shifts</button>
+          <button class="ni"    data-p="shifts"   onclick="go('shifts')">  <span class="nic">📅</span> My schedule</button>
           <button class="ni"    data-p="swaps"    onclick="go('swaps')">   <span class="nic">⇄</span> Swap Requests <span class="npill" id="pb-sw">5</span></button>
           <span class="nl" style="margin-top:6px">Actions</span>
           <button class="ni"    data-p="post"     onclick="go('post')">    <span class="nic">＋</span> Post Swap Request</button>
@@ -2042,7 +2042,7 @@ function renderAll(){
 }
 
 // ════ NAVIGATION ══════════════════════════════
-const TITLES={dash:'Dashboard',shifts:'My Shifts',swaps:'Swap Requests',post:'Post Swap Request',history:'My History',brk:'Break Timer',bday:'🎂 Birthdays',gcal:'📆 Google Calendar',notes:'📋 Shift Notes',quote:'💬 Daily Quote',planner:'📅 Weekly Planner',trade:'🔄 Swap Market',mgrdash:'Manager Dashboard',approvals:'Approvals',team:'Team',reports:'Reports',addshift:'Add Shift'};
+const TITLES={dash:'Dashboard',shifts:'My schedule',swaps:'Swap',post:'Post Swap Request',history:'My History',brk:'Break Timer',bday:'🎂 Birthdays',gcal:'📆 Google Calendar',notes:'📋 Shift Notes',quote:'💬 Daily Quote',planner:'📅 Weekly Planner',trade:'🔄 Swap Market',mgrdash:'Manager Dashboard',approvals:'Approvals',team:'Team',reports:'Reports',addshift:'Add Shift'};
 
 function go(p){
   document.querySelectorAll('.pg').forEach(s=>s.classList.remove('on'));
@@ -2067,7 +2067,7 @@ function setMode(m){
   document.getElementById('mbm').classList.toggle('on',m==='mgr');
   document.getElementById('ne').style.display=m==='emp'?'block':'none';
   document.getElementById('nm').style.display=m==='mgr'?'block':'none';
-  go(m==='mgr'?'mgrdash':'dash');
+  go(m==='mgr'?'mgrdash':'shifts');
 }
 
 // ════ RENDERS ═════════════════════════════════
@@ -3702,5 +3702,6 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); 
 
 </script>
 <script src="/roster.js"></script>
+<script src="/email-alerts.js"></script>
 </body>
-                                                                                                                          </html>
+   </html>
