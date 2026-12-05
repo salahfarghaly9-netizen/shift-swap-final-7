@@ -10,7 +10,10 @@ async function notify(user,type,title,message,relatedSwap,session,key,ttl,relate
  const recipient=await User.findById(user).session(session||null);if(!recipient?.isActive||(recipient.role!=='manager'&&recipient.membership!=='approved'))return null;
  const data={user,type,title,message,relatedSwap:relatedSwap||null,relatedOffer:relatedOffer||null};if(key)data.deliveryKey=key;
  let n;try{[n]=await Notification.create([data],session?{session}:{});}catch(e){if(e.code===11000)return null;throw e;}
- if(!session)await push(user,title,message,ttl,relatedOffer?'/?offer='+relatedOffer:'/');return n;
+ if(!session){
+  await push(user,title,message,ttl,relatedOffer?'/?offer='+relatedOffer:'/');
+  require('./mailer').mailNotification(user,title,message);
+ }return n;
 }
 function cairoStart(s){
  const [y,m,d]=new Date(s.date).toISOString().slice(0,10).split('-').map(Number),[h,min]=s.startTime.split(':').map(Number);
