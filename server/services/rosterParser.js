@@ -138,7 +138,8 @@ async function parse(buffer, sheetName, mappings={}, people={}, fallback='Auto',
   if(!cols.email&&!cols.name)throw new Error('First row must contain Email or Officer. Staff must have registered accounts.');
   const rows=[],errors=[],unmatched=new Set(),names=new Set(),warnings=[];let off=0;
   const codeCount=new Map();let skipped=0;
-  const add=(r,d,s,e,t,dep,n,mode)=>{try{const startTime=time(s),endTime=time(e);if(startTime===endTime&&!['AnnualLeave','SickLeave'].includes(t))throw new Error('Start and end cannot be identical.'); const type=clean(t)||typeFor(startTime,endTime);if(!['Morning','Afternoon','Night','Half','AnnualLeave','SickLeave'].includes(type))throw new Error('Type must be Morning, Afternoon, Night, Half, AnnualLeave or SickLeave.');rows.push({row:r,email:clean(n).toLowerCase(),date:date(d),startTime,endTime,type,department:clean(dep),workMode:mode||'Unspecified'});}catch(err){errors.push({row:r,message:err.message});}};
+  const roster=new Map();const hrCol=cols['hr code']||cols['hrcode']||cols['hr code '];
+  const add=(r,d,s,e,t,dep,n,mode,person,hrCode)=>{try{const startTime=time(s),endTime=time(e);if(startTime===endTime&&!['AnnualLeave','SickLeave'].includes(t))throw new Error('Start and end cannot be identical.'); const type=clean(t)||typeFor(startTime,endTime);if(!['Morning','Afternoon','Night','Half','AnnualLeave','SickLeave'].includes(type))throw new Error('Type must be Morning, Afternoon, Night, Half, AnnualLeave or SickLeave.');const rec={date:date(d),startTime,endTime,type,workMode:mode||'Unspecified'};if(person){const cur=roster.get(person)||{name:person,hrCode:hrCode||'',entries:[]};if(!cur.hrCode&&hrCode)cur.hrCode=hrCode;cur.entries.push(rec);roster.set(person,cur);}if(clean(n))rows.push({row:r,email:clean(n).toLowerCase(),...rec,department:clean(dep)});}catch(err){errors.push({row:r,message:err.message});}};
   const long=!!(cols.date&&cols.start&&cols.end);
   if(cols.date&&(!cols.start||!cols.end))throw new Error('Row format needs Email, Date, Start and End columns.');
   const dates=long?[]:head.dateCols.slice();
@@ -150,16 +151,17 @@ async function parse(buffer, sheetName, mappings={}, people={}, fallback='Auto',
       const rawDates=dates.map(d=>clean(get(d.col)));
       // The day-name row under the header (Sunday, Monday, ...) is not a person.
       if(!long&&rawDates.length&&rawDates.every(v=>!v||DAYNAME.test(v)))continue;
-      const person=clean(get(cols.name)), email=cols.email?get(cols.email):people[person],dep=get(cols.department);
+      const person=clean(get(cols.name)), email=cols.email?get(cols.email):people[person],dep=get(cols.department),hrCode=hrCol?clean(get(hrCol)):'';
       if(!person&&!clean(email))continue;
       if(/^(no\.?|hr ?code|officer|name|total|totals|grand total|total working hours)$/i.test(person))continue;
-      if(person)names.add(person);
-      if(!cols.email&&!email){unmatched.add(person);continue;}
-      if(!clean(email)){errors.push({row:r,message:'Missing email.'});continue;}
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(email))){errors.push({row:r,message:'Invalid email.'});continue;}
-      if(long)add(r,get(cols.date),get(cols.start),get(cols.end),get(cols.type),dep,email);
-      else for(const d of dates){const v=clean(get(d.col));if(!v||OFF.test(v)){off++;continue;}const mode=workMode(row.getCell(d.col),fallback);if(PH.test(v)){off++;continue;}if(SICK.test(v)){add(r,d.date,'00:00','00:00','SickLeave',dep,email,'Unspecified');continue;}if(CASUAL.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified');continue;}if(/^AN$/i.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified');continue;}const mapped=codeMap[v];if(mapped&&mapped.skip===true){off++;continue;}if(mapped)add(r,d.date,mapped.start,mapped.end,mapped.type,dep,email,mode);else{
-        for(const rawSeg of v.split('/')){const segment=rawSeg.trim().replace(/^(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2});(\d{2})$/, '$1:$2');const m=segment.match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/);if(m)add(r,d.date,m[1],m[2],'',dep,email,mode);else{const key=segment.trim();codeCount.set(key,(codeCount.get(key)||0)+1);if(skipUnknown)skipped++;else errors.push({row:r,message:`${d.date}: unknown shift code "${key.slice(0,25)}". Define its hours or explicitly skip it.`});}}
+      if(person){names.add(person);if(!roster.has(person))roster.set(person,{name:person,hrCode:hrCode||'',entries:[]});}
+      const noAccount=!cols.email&&!clean(email);
+      if(noAccount)unmatched.add(person);
+      else if(!clean(email)){errors.push({row:r,message:'Missing email.'});continue;}
+      else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(email))){errors.push({row:r,message:'Invalid email.'});continue;}
+      if(long)add(r,get(cols.date),get(cols.start),get(cols.end),get(cols.type),dep,email,'Unspecified',person,hrCode);
+      else for(const d of dates){const v=clean(get(d.col));if(!v||OFF.test(v)){off++;continue;}const mode=workMode(row.getCell(d.col),fallback);if(PH.test(v)){off++;continue;}if(SICK.test(v)){add(r,d.date,'00:00','00:00','SickLeave',dep,email,'Unspecified',person,hrCode);continue;}if(CASUAL.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified',person,hrCode);continue;}if(/^AN$/i.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified',person,hrCode);continue;}const mapped=codeMap[v];if(mapped&&mapped.skip===true){off++;continue;}if(mapped)add(r,d.date,mapped.start,mapped.end,mapped.type,dep,email,mode,person,hrCode);else{
+        for(const rawSeg of v.split('/')){const segment=rawSeg.trim().replace(/^(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2});(\d{2})$/, '$1:$2');const m=segment.match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/);if(m)add(r,d.date,m[1],m[2],'',dep,email,mode,person,hrCode);else{const key=segment.trim();codeCount.set(key,(codeCount.get(key)||0)+1);if(skipUnknown)skipped++;else errors.push({row:r,message:`${d.date}: unknown shift code "${key.slice(0,25)}". Define its hours or explicitly skip it.`});}}
       }}
 
     }catch(e){errors.push({row:r,message:e.message});}
@@ -168,7 +170,7 @@ async function parse(buffer, sheetName, mappings={}, people={}, fallback='Auto',
   const codes=[...codeCount.entries()].sort((a,b)=>b[1]-a[1]).map(([code,count])=>({code,count}));
   if(skipped)warnings.push(`${skipped} cell(s) were skipped because their code is not defined: ${codes.slice(0,10).map(c=>`${c.code} (${c.count})`).join(', ')}${codes.length>10?'…':''}. Those days stay empty for those people.`);
   if(codes.length&&!skipped)warnings.push(`${codes.length} code(s) in the file are not times and are not defined yet: ${codes.slice(0,10).map(c=>`${c.code} (${c.count})`).join(', ')}${codes.length>10?'…':''}. Define them under Codes, or fix those cells.`);
-  return {rows,errors,off,skipped,unmatched:[...unmatched],people:[...names],warnings,codes,sheets:sheetNames,sheet:ws.name,headerRow:head.rowIndex,format:long?'rows':'roster'};
+  return {rows,rosterPeople:[...roster.values()].filter(p=>p.name),errors,off,skipped,unmatched:[...unmatched],people:[...names],warnings,codes,sheets:sheetNames,sheet:ws.name,headerRow:head.rowIndex,format:long?'rows':'roster'};
 }
 function importKey(r) {return crypto.createHash('sha256').update([r.email,r.date,r.startTime,r.endTime].join('|')).digest('hex');}
 module.exports={parse,date,time,importKey,workMode};
