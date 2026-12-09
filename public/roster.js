@@ -144,3 +144,54 @@ async function rejectMember(id){if(!confirm('Reject this registration?'))return;
   else addIcdLink();
   setTimeout(addIcdLink, 1200);
 })();
+
+/* Forgot password: link and inline request form on the sign-in card. */
+(function () {
+  function build() {
+    var host = document.getElementById('au-in');
+    if (!host || document.getElementById('fp-link')) return;
+    var link = document.createElement('button');
+    link.id = 'fp-link';
+    link.type = 'button';
+    link.className = 'bf';
+    link.style.cssText = 'background:none;color:#0f766e;box-shadow:none;padding:6px 0;margin-top:4px;font-size:13px;text-decoration:underline;';
+    link.textContent = 'Forgot password?';
+    var panel = document.createElement('div');
+    panel.id = 'fp-panel';
+    panel.style.display = 'none';
+    panel.innerHTML = '<p style="font-size:13px;color:#64748b;margin:10px 0 6px">Enter your email and we will send a reset link.</p>'
+      + '<input type="email" class="fi" id="fp-em" placeholder="Email" autocomplete="username">'
+      + '<button class="bf" type="button" id="fp-send">Send reset link</button>'
+      + '<div id="fp-msg" style="font-size:13px;margin-top:8px"></div>';
+    link.onclick = function () {
+      var open = panel.style.display === 'none';
+      panel.style.display = open ? 'block' : 'none';
+      if (open) {
+        var em = document.getElementById('li-em');
+        if (em && em.value) document.getElementById('fp-em').value = em.value;
+        document.getElementById('fp-em').focus();
+      }
+    };
+    panel.querySelector('#fp-send').onclick = async function () {
+      var em = (document.getElementById('fp-em').value || '').trim();
+      var msg = document.getElementById('fp-msg');
+      if (!em) { msg.textContent = 'Enter your email address.'; msg.style.color = '#b91c1c'; return; }
+      this.disabled = true; this.textContent = 'Sending...';
+      try {
+        var r = await fetch('/api/auth/forgot-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em }) });
+        var d = await r.json().catch(function () { return {}; });
+        msg.style.color = '#065f46';
+        msg.textContent = d.message || 'If that email is registered, a reset link has been sent. Check the inbox, including the spam folder.';
+      } catch (e) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = 'Could not reach the server. Check the connection and try again.';
+      }
+      this.disabled = false; this.textContent = 'Send reset link';
+    };
+    host.appendChild(link);
+    host.appendChild(panel);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
+  else build();
+  setTimeout(build, 1500);
+})();
