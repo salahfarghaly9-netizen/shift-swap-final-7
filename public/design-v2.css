@@ -124,3 +124,8 @@ small,.muted{font-size:var(--fs-xs);color:var(--ink-3)}
 .empty2 svg{width:26px;height:26px;stroke:var(--ink-3);fill:none;stroke-width:1.5}
 .skel{background:linear-gradient(90deg,#EEF2F4 25%,#F7FAFB 37%,#EEF2F4 63%);background-size:400% 100%;animation:sk 1.2s ease-in-out infinite;border-radius:8px;height:14px;margin:8px 0}
 @keyframes sk{0%{background-position:100% 50%}100%{background-position:0 50%}}
+
+/* icon sizing guards */
+.stale>svg{width:18px;height:18px;flex:0 0 18px;stroke:#B4690E;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.stale .btn{display:inline-flex;align-items:center;gap:6px}
+.ico svg,.nic svg,.btn svg,.nbb svg,.empty2 svg{max-width:22px;max-height:22px}
