@@ -1869,7 +1869,7 @@ async function api(path,opt={}){
   if(tok())headers.Authorization='Bearer '+tok();
   const r=await fetch('/api'+path,{...opt,headers:{...headers,...(opt.headers||{})}});
   let d={};try{d=await r.json();}catch(_){}
-  if(r.status===401&&tok()){localStorage.removeItem(TOK_KEY);location.reload();throw new Error('Session expired — sign in again');}
+  if(r.status===401&&tok()&&!/^\/auth\//.test(path)){localStorage.removeItem(TOK_KEY);location.reload();throw new Error('Session expired — sign in again');}
   if(!r.ok||d.success===false)throw new Error(d.message||(d.errors&&d.errors[0]&&d.errors[0].msg)||'Request failed');
   return d;
 }
