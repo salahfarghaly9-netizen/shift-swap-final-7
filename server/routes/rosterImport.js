@@ -7,6 +7,7 @@ const Shift=require('../models/Shift');
 const RosterImport=require('../models/RosterImport');
 const Audit=require('../models/ScheduleAudit');
 const Mapping=require('../models/OfficerMapping');
+const Person=require('../models/RosterPerson');
 const Swap=require('../models/SwapRequest');
 const {notify,push}=require('../services/notificationService');
 const {parse}=require('../services/rosterParser');
@@ -48,7 +49,7 @@ router.post('/preview',upload.single('file'),async(req,res)=>{try{
  const warnings=(p.warnings||[]).slice();
  if(p.unmatched.length)warnings.unshift(`${p.unmatched.length} officer(s) in this file have no linked account and will be skipped: ${p.unmatched.slice(0,10).join(', ')}${p.unmatched.length>10?', …':''}. Match the names you want to import below.`);
  if(!p.rows.length&&!errors.length)errors.push({row:1,message:'No working shifts found.'});
- const doc=await RosterImport.create({manager:req.user._id,sheet:p.sheet,rows:p.rows.map((r,i)=>({...r,sourceIndex:i})),people,errors,duplicates:v.duplicates,off:p.off});
+ const doc=await RosterImport.create({manager:req.user._id,sheet:p.sheet,rows:p.rows.map((r,i)=>({...r,sourceIndex:i})),people,errors,duplicates:v.duplicates,off:p.off,rosterPeople:p.rosterPeople||[]});
  res.json({success:true,importId:doc._id,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,headerRow:p.headerRow,ready:v.rows.length,duplicates:v.duplicates,off:p.off,skipped:p.skipped||0,errors,warnings,codes:p.codes||[],preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
  }catch(e){res.status(400).json({success:false,message:e.message});}});
 router.post('/:id/commit',async(req,res)=>{
@@ -65,8 +66,19 @@ router.post('/:id/commit',async(req,res)=>{
  for(const [officer,email] of Object.entries(doc.people||{})){if(!officer.trim()||!email)continue;const exists=await User.exists({email,isActive:true,$or:[{role:'manager'},{membership:'approved'}]}).session(session);if(exists)await Mapping.updateOne({officer},{$set:{email,reviewedBy:req.user._id}},{upsert:true,session});}
  for(const uid of [...new Set(inserted.map(s=>String(s.user)))])await notify(uid,'schedule_published','New schedule','New shifts were added. Open My Schedule to review.',null,session);
  await Audit.create([{actor:req.user._id,action:'roster_published',resource:String(doc._id),after:doc.snapshot}],{session});
+ let identities=0,identityEntries=0;
+ for(const rp of (doc.rosterPeople||[])){
+  const hr=String(rp.hrCode||'').trim(),nm=String(rp.name||'').trim();
+  if(!hr||!nm)continue;
+  const existing=await Person.findOne({hrCode:hr}).session(session);
+  const fresh=(rp.entries||[]).filter(e=>e&&e.date&&e.startTime&&e.endTime);
+  if(!existing){await Person.create([{hrCode:hr,name:nm,entries:fresh,source:'Excel import'}],{session});identities++;identityEntries+=fresh.length;continue;}
+  const have=new Set((existing.entries||[]).map(e=>[e.date,e.startTime,e.endTime,e.type].join('|')));
+  const add=fresh.filter(e=>!have.has([e.date,e.startTime,e.endTime,e.type].join('|')));
+  if(add.length){existing.entries.push(...add);await existing.save({session});identityEntries+=add.length;identities++;}
+ }
  count=v.rows.length;duplicates=v.duplicates;doc.expiresAt=null;doc.committedAt=new Date();await doc.save({session});
- });const saved=await RosterImport.findById(req.params.id);for(const uid of [...new Set((saved.snapshot||[]).map(s=>String(s.user)))])push(uid,'New schedule','New shifts added to your schedule.');res.json({success:true,created:count,duplicates});}
+ });const saved=await RosterImport.findById(req.params.id);for(const uid of [...new Set((saved.snapshot||[]).map(s=>String(s.user)))])push(uid,'New schedule','New shifts added to your schedule.');res.json({success:true,created:count,duplicates,identities,identityEntries});}
  catch(e){res.status(409).json({success:false,message:e.message});}finally{await session.endSession();}
 });
 router.post('/:id/undo',async(req,res)=>{
