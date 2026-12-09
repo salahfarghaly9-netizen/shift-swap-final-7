@@ -298,6 +298,14 @@ async function bulkLink(){
 }
 
 /* ---------- 8. my-schedule day switcher (mobile) ---------- */
+function readyFix(){
+  const pg=document.getElementById('pg-shifts'); if(!pg) return;
+  const chk=pg.querySelector('.wf-check'); if(!chk) return;
+  const hasShifts=!!pg.querySelector('.day-card.has-shift');
+  if(hasShifts && /not linked yet/i.test(chk.innerText)){
+    chk.innerHTML='<strong>Get ready to swap</strong><ol><li>\u2713 Account approved</li><li>\u2713 Personal schedule available</li><li><button class="btn bp" onclick="go(\'swaps\');marketForm()">Choose shift / hours</button></li></ol>';
+  }
+}
 function daySwitch(){
   const pg = document.getElementById('pg-shifts'); if (!pg) return;
   const cards = [...pg.querySelectorAll('.day-card')];
@@ -307,7 +315,8 @@ function daySwitch(){
   const today = new Date().toLocaleDateString('en-GB',{weekday:'long'});
   let active = Math.max(0, names.findIndex(n => n.trim() === today));
   sw.innerHTML = cards.map((c,i) => '<button data-i="' + i + '" class="' + (i===active?'on':'') + '">' + names[i] + '</button>').join('');
-  cards[0].parentNode.insertBefore(sw, cards[0]);
+  const box = cards[0].closest('section,.wk,.card,.preview-card') || cards[0].parentNode;
+  box.insertBefore(sw, box.firstChild);
   const apply = i => { cards.forEach((c,j) => c.classList.toggle('hide-day', i >= 0 && j !== i)); };
   apply(active);
   sw.querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -328,7 +337,7 @@ function onPage(p){
   icons(); title(); hideCredit();
   if (p === 'teamroster') setTimeout(rosterPage, 60);
   if (p === 'swaps') { setTimeout(() => { offers(); }, 400); setTimeout(offers, 1500); }
-  if (p === 'shifts') { setTimeout(() => { confirmBanner(); daySwitch(); }, 600); }
+  if (p === 'shifts') { setTimeout(() => { confirmBanner(); readyFix(); }, 600); }
   if (p === 'team') { setTimeout(bulkLink, 700); }
 }
 
@@ -348,7 +357,7 @@ function hook(){
   setInterval(() => {
     icons();
     if (window.MARKET_DATA && ME && ME.role !== 'manager') offers();
-    if (document.getElementById('pg-shifts')?.classList.contains('on')) { confirmBanner(); daySwitch(); }
+    if (document.getElementById('pg-shifts')?.classList.contains('on')) { confirmBanner(); readyFix(); }
     if (document.getElementById('market-form')) decorForm();
   }, 2000);
 }
