@@ -49,6 +49,7 @@ router.get('/me', protect, (req, res) => res.json({success:true, user:req.user})
    is stored. */
 const crypto = require('crypto');
 const PasswordReset = require('../models/PasswordReset');
+const Audit = require('../models/ScheduleAudit');
 const { sendMail, appUrl } = require('../services/mailer');
 
 const RESET_TTL_MINUTES = 30;
@@ -73,7 +74,7 @@ router.post('/forgot-password', [
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + RESET_TTL_MINUTES * 60000);
     await PasswordReset.updateMany({ user: user._id, usedAt: null }, { $set: { usedAt: new Date() } });
-    await PasswordReset.create({
+    const rec = await PasswordReset.create({
       user: user._id,
       tokenHash: hashToken(token),
       expiresAt,
@@ -87,10 +88,20 @@ router.post('/forgot-password', [
       + link + '\n\n'
       + 'If this was not you, ignore this email. Your current password keeps working.\n\n'
       + 'Nextcare Shift Swap';
+    let sent = false, mailError = null;
     try {
-      await sendMail(user.email, 'Shift Swap: reset your password', text);
+      sent = await sendMail(user.email, 'Shift Swap: reset your password', text);
+      if (!sent) mailError = 'sendMail returned false: SMTP disabled or incomplete';
     } catch (e) {
-      console.warn('Reset email failed:', e.message);
+      mailError = (e && e.message) ? e.message : String(e);
+    }
+    try {
+      await PasswordReset.updateOne({ _id: rec._id }, { $set: { mailSent: !!sent, mailError: mailError ? String(mailError).slice(0, 300) : null } });
+      const parts = String(user.email).split('@');
+      const masked = parts[0].slice(0, 2) + '***@' + (parts[1] || '');
+      await Audit.create({ action: 'password_reset_requested', resource: 'auth', after: { sent: !!sent, error: mailError ? String(mailError).slice(0, 300) : null, to: masked } });
+    } catch (logErr) {
+      console.warn('Reset audit failed:', logErr.message);
     }
     return res.json(generic);
   } catch (e) {
