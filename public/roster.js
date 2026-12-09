@@ -146,7 +146,9 @@ async function rejectMember(id){if(!confirm('Reject this registration?'))return;
 })();
 
 
-/* Forgot password: link and inline request form on the sign-in card. */
+
+/* Forgot password: the link is live, but email sending is not available from
+   this host yet, so the panel says so instead of promising an inbox message. */
 (function () {
   function build() {
     var host = document.getElementById('au-in');
@@ -160,34 +162,9 @@ async function rejectMember(id){if(!confirm('Reject this registration?'))return;
     var panel = document.createElement('div');
     panel.id = 'fp-panel';
     panel.style.display = 'none';
-    panel.innerHTML = '<p style="font-size:13px;color:#64748b;margin:10px 0 6px">Enter your email and we will send a reset link.</p>'
-      + '<input type="email" class="fi" id="fp-em" placeholder="Email" autocomplete="username">'
-      + '<button class="bf" type="button" id="fp-send">Send reset link</button>'
-      + '<div id="fp-msg" style="font-size:13px;margin-top:8px"></div>';
+    panel.innerHTML = '<p style="font-size:13px;color:#64748b;margin:10px 0 0;line-height:1.5">Password reset by email is not available yet. Ask your manager to set a new password for you from the admin panel.</p>';
     link.onclick = function () {
-      var open = panel.style.display === 'none';
-      panel.style.display = open ? 'block' : 'none';
-      if (open) {
-        var em = document.getElementById('li-em');
-        if (em && em.value) document.getElementById('fp-em').value = em.value;
-        document.getElementById('fp-em').focus();
-      }
-    };
-    panel.querySelector('#fp-send').onclick = async function () {
-      var em = (document.getElementById('fp-em').value || '').trim();
-      var msg = document.getElementById('fp-msg');
-      if (!em) { msg.textContent = 'Enter your email address.'; msg.style.color = '#b91c1c'; return; }
-      this.disabled = true; this.textContent = 'Sending...';
-      try {
-        var r = await fetch('/api/auth/forgot-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em }) });
-        var d = await r.json().catch(function () { return {}; });
-        msg.style.color = '#065f46';
-        msg.textContent = d.message || 'If that email is registered, a reset link has been sent. Check the inbox, including the spam folder.';
-      } catch (e) {
-        msg.style.color = '#b91c1c';
-        msg.textContent = 'Could not reach the server. Check the connection and try again.';
-      }
-      this.disabled = false; this.textContent = 'Send reset link';
+      panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
     };
     host.appendChild(link);
     host.appendChild(panel);
