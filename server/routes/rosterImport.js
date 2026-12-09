@@ -44,10 +44,12 @@ router.post('/preview',upload.single('file'),async(req,res)=>{try{
  if(!req.file||!req.file.originalname.toLowerCase().endsWith('.xlsx'))return res.status(400).json({success:false,message:'Upload an .xlsx file, up to 2 MB. Save older .xls files as .xlsx first.'});
  let mappings={},people={};try{mappings=JSON.parse(req.body.mappings||'{}');people=JSON.parse(req.body.people||'{}');}catch{throw new Error('Invalid code mapping.');}
  const saved=await Mapping.find().lean();people={...Object.fromEntries(saved.map(x=>[x.officer,x.email])),...people};
- const p=await parse(req.file.buffer,req.body.sheet,mappings,people,req.body.workMode||'Auto');const v=await validate(p.rows);const errors=p.errors.concat(v.errors,p.unmatched.map(n=>({row:'-',message:`Map Officer to an account: ${n}`})));
+ const p=await parse(req.file.buffer,req.body.sheet,mappings,people,req.body.workMode||'Auto',{skipUnknown:req.body.skipUnknown==='1'||req.body.skipUnknown===true});const v=await validate(p.rows);const errors=p.errors.concat(v.errors);
+ const warnings=(p.warnings||[]).slice();
+ if(p.unmatched.length)warnings.unshift(`${p.unmatched.length} officer(s) in this file have no linked account and will be skipped: ${p.unmatched.slice(0,10).join(', ')}${p.unmatched.length>10?', …':''}. Match the names you want to import below.`);
  if(!p.rows.length&&!errors.length)errors.push({row:1,message:'No working shifts found.'});
  const doc=await RosterImport.create({manager:req.user._id,sheet:p.sheet,rows:p.rows.map((r,i)=>({...r,sourceIndex:i})),people,errors,duplicates:v.duplicates,off:p.off});
- res.json({success:true,importId:doc._id,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,ready:v.rows.length,duplicates:v.duplicates,off:p.off,errors,preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
+ res.json({success:true,importId:doc._id,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,headerRow:p.headerRow,ready:v.rows.length,duplicates:v.duplicates,off:p.off,skipped:p.skipped||0,errors,warnings,codes:p.codes||[],preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
  }catch(e){res.status(400).json({success:false,message:e.message});}});
 router.post('/:id/commit',async(req,res)=>{
  const session=await mongoose.startSession();let count=0,duplicates=0;
