@@ -103,7 +103,7 @@ small,.muted{font-size:var(--fs-xs);color:var(--ink-3)}
   .daysw{display:flex;gap:6px;overflow-x:auto;padding:4px 0 12px}
   .daysw button{flex:0 0 auto;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:var(--fs-xs);font-weight:600}
   .daysw button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-  .wk-daycard.hide-day{display:none}
+  .day-card.hide-day,.wk-daycard.hide-day{display:none}
 }
 
 /* ---- offer cards ---- */
