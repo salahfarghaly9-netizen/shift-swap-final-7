@@ -53,7 +53,7 @@ router.post('/preview',upload.single('file'),async(req,res)=>{try{
  res.json({success:true,importId:doc._id,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,headerRow:p.headerRow,ready:v.rows.length,identities:(p.rosterPeople||[]).length,entries:(p.rosterPeople||[]).reduce((n2,x)=>n2+(x.entries||[]).length,0),duplicates:v.duplicates,off:p.off,skipped:p.skipped||0,errors,warnings,codes:p.codes||[],preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
  }catch(e){res.status(400).json({success:false,message:e.message});}});
 router.post('/:id/commit',async(req,res)=>{
- const session=await mongoose.startSession();let count=0,duplicates=0;
+ const session=await mongoose.startSession();let count=0,duplicates=0,identities=0,identityEntries=0;
  try{await session.withTransaction(async()=>{
  const doc=await RosterImport.findOne({_id:req.params.id,manager:req.user._id}).session(session);
  if(!doc)throw new Error('Preview expired or not found. Upload again.');
@@ -66,7 +66,6 @@ router.post('/:id/commit',async(req,res)=>{
  for(const [officer,email] of Object.entries(doc.people||{})){if(!officer.trim()||!email)continue;const exists=await User.exists({email,isActive:true,$or:[{role:'manager'},{membership:'approved'}]}).session(session);if(exists)await Mapping.updateOne({officer},{$set:{email,reviewedBy:req.user._id}},{upsert:true,session});}
  for(const uid of [...new Set(inserted.map(s=>String(s.user)))])await notify(uid,'schedule_published','New schedule','New shifts were added. Open My Schedule to review.',null,session);
  await Audit.create([{actor:req.user._id,action:'roster_published',resource:String(doc._id),after:doc.snapshot}],{session});
- let identities=0,identityEntries=0;
  for(const rp of (doc.rosterPeople||[])){
   const hr=String(rp.hrCode||'').trim(),nm=String(rp.name||'').trim();
   if(!hr||!nm)continue;
