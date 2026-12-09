@@ -15,6 +15,8 @@ const OFF = /^(off|leave|annual leave|rest|اجازة|إجازة|راحة|عطل
 // stays free for a swap; a sick cell is recorded as leave, which a swap cannot use.
 const PH = /^(ph|p\.?h\.?|public holiday|bank holiday|holiday|عطلة رسمية|عطلة عامة|عيد|اجازة رسمية|إجازة رسمية)$/i;
 const SICK = /^(sick|sick leave|sl|إجازة مرضية|اجازة مرضية|مرضية|مرضى|مرضي)$/i;
+// EM is casual (emergency) leave in Salah's legend: a leave day with no hours.
+const CASUAL = /^(em|casual leave|emergency leave|إجازة عارضة|اجازة عارضة|عارضة|عرضية)$/i;
 const DAYNAME = /^(sun(day)?|mon(day)?|tue(s|sday)?|wed(nesday)?|thu(r|rs|rsday)?|fri(day)?|sat(urday)?|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة|السبت)$/i;
 const clean = v => String(v == null ? '' : v).trim();
 // Cells that carry a formula used to be rejected outright. Excel saves the last
@@ -117,6 +119,8 @@ function pickSheet(wb){
 }
 async function parse(buffer, sheetName, mappings={}, people={}, fallback='Auto', options={}) {
   const skipUnknown=!!options.skipUnknown;
+  // His legend: ON (written "Night" in the cells) is the 00:00-08:00 night shift.
+  const codeMap={ON:{start:'00:00',end:'08:00'},Night:{start:'00:00',end:'08:00'},...mappings};
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(buffer);
   const sheetNames=wb.worksheets.map(s=>s.name);
   let ws,head;
@@ -154,8 +158,8 @@ async function parse(buffer, sheetName, mappings={}, people={}, fallback='Auto',
       if(!clean(email)){errors.push({row:r,message:'Missing email.'});continue;}
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(email))){errors.push({row:r,message:'Invalid email.'});continue;}
       if(long)add(r,get(cols.date),get(cols.start),get(cols.end),get(cols.type),dep,email);
-      else for(const d of dates){const v=clean(get(d.col));if(!v||OFF.test(v)){off++;continue;}const mode=workMode(row.getCell(d.col),fallback);if(PH.test(v)){off++;continue;}if(SICK.test(v)){add(r,d.date,'00:00','00:00','SickLeave',dep,email,'Unspecified');continue;}if(/^AN$/i.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified');continue;}const mapped=mappings[v];if(mapped&&mapped.skip===true){off++;continue;}if(mapped)add(r,d.date,mapped.start,mapped.end,mapped.type,dep,email,mode);else{
-        for(const segment of v.split('/')){const m=segment.trim().match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/);if(m)add(r,d.date,m[1],m[2],'',dep,email,mode);else{const key=segment.trim();codeCount.set(key,(codeCount.get(key)||0)+1);if(skipUnknown)skipped++;else errors.push({row:r,message:`${d.date}: unknown shift code "${key.slice(0,25)}". Define its hours or explicitly skip it.`});}}
+      else for(const d of dates){const v=clean(get(d.col));if(!v||OFF.test(v)){off++;continue;}const mode=workMode(row.getCell(d.col),fallback);if(PH.test(v)){off++;continue;}if(SICK.test(v)){add(r,d.date,'00:00','00:00','SickLeave',dep,email,'Unspecified');continue;}if(CASUAL.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified');continue;}if(/^AN$/i.test(v)){add(r,d.date,'00:00','00:00','AnnualLeave',dep,email,'Unspecified');continue;}const mapped=codeMap[v];if(mapped&&mapped.skip===true){off++;continue;}if(mapped)add(r,d.date,mapped.start,mapped.end,mapped.type,dep,email,mode);else{
+        for(const rawSeg of v.split('/')){const segment=rawSeg.trim().replace(/^(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2});(\d{2})$/, '$1:$2');const m=segment.match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/);if(m)add(r,d.date,m[1],m[2],'',dep,email,mode);else{const key=segment.trim();codeCount.set(key,(codeCount.get(key)||0)+1);if(skipUnknown)skipped++;else errors.push({row:r,message:`${d.date}: unknown shift code "${key.slice(0,25)}". Define its hours or explicitly skip it.`});}}
       }}
 
     }catch(e){errors.push({row:r,message:e.message});}
