@@ -1,0 +1,126 @@
+/* Design system v2 - one accent, one type scale, one icon language. */
+:root{
+  --ink:#0B1F2A; --ink-2:#334A57; --ink-3:#6B7F8B;
+  --line:#E2E8EC; --line-2:#CBD8DF;
+  --bg:#F5F7F8; --surface:#FFFFFF;
+  --accent:#0E7C66; --accent-dark:#0A5F4E; --accent-soft:#E7F3F0;
+  --ok:#0E7C66; --warn:#B4690E; --danger:#C0392B; --info:#1F6FB2;
+  --radius:12px; --radius-sm:8px;
+  --shadow-1:0 1px 2px rgba(11,31,42,.06),0 1px 3px rgba(11,31,42,.04);
+  --shadow-2:0 6px 24px rgba(11,31,42,.10);
+  --fs-xs:12px; --fs-sm:13px; --fs-md:15px; --fs-lg:18px; --fs-xl:24px; --fs-2xl:30px;
+}
+html,body{background:var(--bg);color:var(--ink);font-size:var(--fs-md);-webkit-font-smoothing:antialiased}
+body{font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+
+/* ---- icons: never emoji ---- */
+.nic{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;font-size:0}
+.nic svg,.ico svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ico{display:inline-flex;align-items:center;justify-content:center}
+
+/* ---- type scale ---- */
+h1,h2,h3,h4{letter-spacing:-.01em;color:var(--ink)}
+.ph h2,#pgt,.pt{font-size:var(--fs-xl);font-weight:650}
+.ph p{font-size:var(--fs-sm);color:var(--ink-3);max-width:62ch}
+.card,.preview-card,.wf-card{border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-1);background:var(--surface)}
+small,.muted{font-size:var(--fs-xs);color:var(--ink-3)}
+
+/* ---- buttons ---- */
+.btn,.bf{font-size:var(--fs-sm);font-weight:600;border-radius:var(--radius-sm);border:1px solid var(--line-2);background:var(--surface);color:var(--ink);padding:9px 14px;box-shadow:none}
+.btn:hover{border-color:var(--ink-3)}
+.btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nbb svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7}
+.nbb .ico{display:flex}
+.btn.bp,.bf{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.bp:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
+
+/* ---- sidebar ---- */
+#sb{background:#0C2230;border-right:1px solid #14303f}
+.ni{font-size:var(--fs-sm);border-radius:var(--radius-sm);color:#D6E2E8}
+.ni.on{background:var(--accent);color:#fff}
+.nl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#7F98A5}
+
+/* ---- sign-in ---- */
+#ls{background:
+  radial-gradient(1100px 500px at 12% -10%, #0E7C66 0%, #0B3B39 45%, #07211F 100%)}
+#ls .lw{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+#ls .lc{background:var(--surface);border-radius:18px;box-shadow:var(--shadow-2);padding:34px 32px;max-width:420px;width:100%;border:1px solid rgba(255,255,255,.4)}
+#ls .li{width:46px;height:46px;border-radius:12px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;margin-bottom:14px}
+#ls h1{font-size:var(--fs-2xl);margin:0 0 2px}
+#ls .lb p{color:var(--ink-3);font-size:var(--fs-sm);margin:0 0 22px}
+#ls .fi{margin-bottom:12px}
+#ls .bf{width:100%;padding:12px}
+.atab{font-size:var(--fs-sm)}
+/* hide designer credit + demo noise on the sign-in page */
+#ls .lf,.lf{display:none!important}
+
+/* ---- footer ---- */
+#ft,.ft{display:none!important}
+.sbf{display:none!important}
+
+/* ---- PWA banner must never float over content ---- */
+#pwa-banner{position:static!important;box-shadow:none!important;border-top:1px solid var(--line)!important;background:var(--surface)!important}
+#pwa-banner .pwa-install-btn{display:none!important}
+
+/* ---- team schedule grid ---- */
+.wkv2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 14px}
+.wkv2 .wknav{display:flex;gap:6px}
+.wkv2 .wklabel{font-weight:650;font-size:var(--fs-md)}
+.wkv2 .wkhint{font-size:var(--fs-xs);color:var(--ink-3)}
+.stale{display:flex;gap:12px;align-items:center;border:1px solid #F0C9A8;background:#FFF6EC;color:#7A4A08;border-radius:var(--radius);padding:12px 14px;margin:0 0 14px;font-size:var(--fs-sm)}
+.stale .btn{margin-left:auto;flex:0 0 auto}
+.grid2{display:grid;grid-template-columns:190px repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.grid2 .gh{background:#F1F5F7;border-bottom:1px solid var(--line);padding:9px 10px;font-size:var(--fs-xs);font-weight:700;color:var(--ink-2);text-transform:none;letter-spacing:0}
+.grid2 .gh.today{background:var(--accent-soft);color:var(--accent-dark)}
+.grid2 .gn{position:sticky;left:0;background:var(--surface);border-bottom:1px solid var(--line);padding:9px 10px;font-size:var(--fs-sm);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1}
+.grid2 .gn small{display:block;font-weight:400;color:var(--ink-3)}
+.grid2 .gc{border-bottom:1px solid var(--line);border-left:1px solid var(--line);padding:5px;min-height:46px}
+.grid2 .gc.today{background:#FAFDFC}
+.chip2{display:block;border-radius:6px;padding:4px 6px;font-size:11.5px;line-height:1.35;margin-bottom:3px;border:1px solid transparent}
+.chip2.office{background:var(--accent);color:#fff}
+.chip2.home{background:var(--accent-soft);color:var(--accent-dark);border-color:#C9E4DC}
+.chip2.leave{background:#F1F5F7;color:var(--ink-3);border-color:var(--line-2)}
+.chip2.off{background:transparent;color:var(--ink-3)}
+.chip2 b{font-weight:650}
+.legend2{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0 0;font-size:var(--fs-xs);color:var(--ink-3)}
+.legend2 span{display:inline-flex;align-items:center;gap:6px}
+.legend2 i{width:12px;height:12px;border-radius:4px;display:inline-block}
+/* mobile: one day at a time */
+.daytabs{display:none;gap:6px;overflow-x:auto;padding:2px 0 10px}
+.daytabs button{flex:0 0 auto;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:var(--fs-xs);font-weight:600}
+.daytabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+@media(max-width:820px){
+  .grid2{display:none}
+  .moblist .mrow{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;margin-bottom:8px}
+  .moblist .mrow h5{margin:0 0 4px;font-size:var(--fs-sm)}
+  .moblist .mrow .chip2{margin:2px 0 0}
+  .daytabs{display:flex}
+}
+
+/* ---- my schedule day switcher ---- */
+.daysw{display:none}
+@media(max-width:820px){
+  .daysw{display:flex;gap:6px;overflow-x:auto;padding:4px 0 12px}
+  .daysw button{flex:0 0 auto;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:var(--fs-xs);font-weight:600}
+  .daysw button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .wk-daycard.hide-day{display:none}
+}
+
+/* ---- offer cards ---- */
+.offer2{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:14px;margin:10px 0;box-shadow:var(--shadow-1)}
+.offer2 h4{margin:0 0 4px;font-size:var(--fs-md)}
+.offer2 .lead{font-size:var(--fs-sm);color:var(--ink-2);margin:2px 0 8px}
+.offer2 .kv{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.offer2 .kv span{background:#F1F5F7;border-radius:6px;padding:4px 8px;font-size:var(--fs-xs);color:var(--ink-2)}
+.offer2 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+/* ---- equal hours counter ---- */
+.eqh{display:flex;align-items:center;gap:10px;margin:10px 0;padding:10px 12px;border-radius:var(--radius-sm);background:#F1F5F7;font-size:var(--fs-sm);font-weight:600}
+.eqh.ok{background:var(--accent-soft);color:var(--accent-dark)}
+.eqh.bad{background:#FFF6EC;color:#7A4A08}
+
+/* ---- empty states ---- */
+.empty2{display:flex;flex-direction:column;align-items:center;gap:8px;padding:34px 18px;text-align:center;color:var(--ink-3);font-size:var(--fs-sm)}
+.empty2 svg{width:26px;height:26px;stroke:var(--ink-3);fill:none;stroke-width:1.5}
+.skel{background:linear-gradient(90deg,#EEF2F4 25%,#F7FAFB 37%,#EEF2F4 63%);background-size:400% 100%;animation:sk 1.2s ease-in-out infinite;border-radius:8px;height:14px;margin:8px 0}
+@keyframes sk{0%{background-position:100% 50%}100%{background-position:0 50%}}
