@@ -401,20 +401,16 @@ function birthdayGreeting(){
 /* ---------- Dashboard: real numbers at a glance ---------- */
 async function renderDashChips(){
   const pg = document.getElementById('pg-dash'); if (!pg) return;
-  const real = !(document.getElementById('dpDemo') && document.getElementById('dpDemo').style.display !== 'none');
   let host = document.getElementById('v3-dash-chips');
   if (!host) { host = document.createElement('div'); host.id = 'v3-dash-chips'; pg.insertBefore(host, pg.firstChild.nextSibling || null); }
   const sh = (typeof MY_SH !== 'undefined' && Array.isArray(MY_SH)) ? MY_SH : [];
   let hours = 0;
   sh.forEach(function(x){ if (!x || !x.s || !x.e) return; const a = String(x.s).split(':').map(Number), b = String(x.e).split(':').map(Number); let m = (b[0]*60+b[1]) - (a[0]*60+a[1]); if (m <= 0) m += 1440; hours += m/60; });
   const openSwaps = (typeof SWAPS !== 'undefined' && Array.isArray(SWAPS)) ? SWAPS.filter(function(x){ return x.status === 'Open'; }).length : 0;
-  let bd = 0;
-  if (real) { const t = await bdLoadTeam(); const n = new Date(); bd = t.filter(function(x){ return x.month === n.getMonth()+1; }).length; }
   const chip = function(label, value, sub){ return '<div style="flex:1;min-width:0;background:#fff;border:1px solid #E3E7E2;border-radius:14px;padding:12px"><div style="font-size:10.5px;letter-spacing:.4px;text-transform:uppercase;color:#7C8F8A;margin-bottom:6px">' + label + '</div><div style="font-size:20px;font-weight:700;color:#10231F;line-height:1.1">' + value + '</div><div style="font-size:11px;color:#7C8F8A;margin-top:3px">' + sub + '</div></div>'; };
   host.innerHTML = '<div style="display:flex;gap:8px;margin:0 0 12px">' +
     chip('My week', sh.length + ' shifts', Math.round(hours*10)/10 + ' hours') +
-    chip('Swap board', String(openSwaps), 'open offers') +
-    (real ? chip('Birthdays', String(bd), 'this month') : '') + '</div>';
+    chip('Swap board', String(openSwaps), 'open offers') + '</div>';
 }
 
 if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(install, 400);
