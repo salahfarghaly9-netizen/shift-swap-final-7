@@ -81,17 +81,19 @@ const STATUS = {
   office:{cls:'office',label:'Office',short:'Office'},
   home:{cls:'home',label:'Home',short:'Home'},
   unset:{cls:'unset',label:'Not set',short:'Not set'},
+  leave:{cls:'leave',label:'Leave',short:'Leave'},
   annual:{cls:'annual',label:'Annual leave',short:'Annual'},
   em:{cls:'em',label:'Casual leave (EM)',short:'Casual (EM)'},
   sick:{cls:'sick',label:'Sick leave',short:'Sick'},
   training:{cls:'neutral',label:'Training',short:'Training'},
   off:{cls:'off',label:'Day off',short:'Day off'}
 };
-const LEGEND = ['office','home','unset','annual','em','sick','training','off'];
+const LEGEND = ['office','home','unset','leave','annual','em','sick','training','off'];
 function entryStatus(e){
   if (!e || e.type === 'Off') return 'off';
   if (e.type === 'SickLeave') return 'sick';
-  if (e.type === 'AnnualLeave') return e.leaveKind === 'Casual' ? 'em' : 'annual';
+  // annual and casual/emergency leave share one stored type, so only the recorded code can tell them apart
+  if (e.type === 'AnnualLeave') return e.leaveKind === 'Casual' ? 'em' : e.leaveKind === 'Annual' ? 'annual' : 'leave';
   if (e.type === 'Training') return 'training';
   return e.workMode === 'Office' ? 'office' : e.workMode === 'Home' ? 'home' : 'unset';
 }
