@@ -10,7 +10,7 @@ const swapSchema = new mongoose.Schema({
   reason:         { type:String, maxlength:500 },
   availableTimes: { type:String, maxlength:300 },
   urgency:        { type:String, enum:['Normal','Medium','Urgent'], default:'Normal' },
-  status:         { type:String, enum:['Open','Proposed','Accepted','Approved','Rejected','Withdrawn'], default:'Open' },
+  status:         { type:String, enum:['Open','Proposed','Accepted','Approved','Completed','Rejected','Withdrawn'], default:'Open' },
   reviewedBy:     { type:mongoose.Schema.Types.ObjectId, ref:'User', default:null },
   reviewedAt:     { type:Date, default:null },
   reviewNote:     { type:String, default:'' }
