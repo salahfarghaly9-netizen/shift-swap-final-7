@@ -53,7 +53,22 @@
   var TOK = 'nc_token';
   function token() { return localStorage.getItem(TOK) || ''; }
   function real() { return !!token(); }
-  function me() { try { return window.ME || null; } catch (e) { return null; } }
+  var cachedMe = null;
+  /* The app keeps the signed-in user in a script-level binding, not on window,
+     so read it directly and fall back to the API if it is not there yet. */
+  function me() {
+    if (cachedMe) return cachedMe;
+    try { if (typeof ME !== 'undefined' && ME) { cachedMe = ME; return ME; } } catch (e) {}
+    return null;
+  }
+  async function ensureMe() {
+    if (me()) return me();
+    try {
+      var d = await api('/auth/me');
+      if (d && d.user) cachedMe = { id: d.user._id, name: d.user.name, role: d.user.role, dept: d.user.department };
+    } catch (e) {}
+    return cachedMe;
+  }
   function isManager() { var m = me(); return !!m && m.role === 'manager'; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function el(html) { var t = document.createElement('template'); t.innerHTML = String(html).trim(); return t.content.firstElementChild; }
@@ -371,15 +386,19 @@
     paint();
   }
 
-  function maybeTour() {
-    if (!real() || !me()) return;
+  async function maybeTour() {
+    if (!real()) return;
+    await ensureMe();
+    if (!me()) return;
     try { if (localStorage.getItem(tourKey()) === '1') return; } catch (e) { return; }
     setTimeout(showTour, 1200);
   }
 
   /* ── Page hooks ────────────────────────────────────────────────────── */
   var lastOnNow = 0;
-  function onPage(p) {
+  async function onPage(p) {
+    if (!real()) return;
+    await ensureMe();
     if (p === 'dash' || p === 'mgrdash') { refreshOnNow('pg-' + p); lastOnNow = Date.now(); }
     if (p === 'reports') { exportCard('pg-reports'); summaryCard('pg-reports'); loadSummary(false); }
     if (p === 'shifts') myWeekButton('pg-shifts');
