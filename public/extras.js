@@ -250,11 +250,13 @@
       if (summaryState.tab === 'leave') {
         body.innerHTML = rows.sort(function (a, b) { return b.annualLeave - a.annualLeave; }).map(function (r) {
           return '<div class="x-person-row"><div class="nm">' + esc(r.name) + '</div><div class="x-chips">' +
-            '<span class="x-chip">' + r.annualLeave + ' day' + (r.annualLeave === 1 ? '' : 's') + ' used</span>' +
+            '<span class="x-chip">' + r.annualLeave + ' annual used</span>' +
             '<span class="x-chip ok">' + r.leaveRemaining + ' left of ' + r.entitlement + '</span>' +
+            (r.casualLeave ? '<span class="x-chip">' + r.casualLeave + ' casual (EM)</span>' : '') +
+            (r.unclassifiedLeave ? '<span class="x-chip warn">' + r.unclassifiedLeave + ' code not recorded</span>' : '') +
             (r.sickLeave ? '<span class="x-chip">' + r.sickLeave + ' sick</span>' : '') +
             '</div></div>';
-        }).join('');
+        }).join('') + (d.leaveNote ? '<p class="x-muted">' + esc(d.leaveNote) + '</p>' : '');
       } else {
         body.innerHTML = rows.sort(function (a, b) { return (b.nights + b.weekends) - (a.nights + a.weekends); }).map(function (r) {
           var diff = Math.round((r.hoursGiven - r.hoursTaken) * 10) / 10;
