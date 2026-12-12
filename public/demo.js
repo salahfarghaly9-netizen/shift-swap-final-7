@@ -78,7 +78,16 @@ function build(){
   a.partner = b._id; b.partner = a._id;
   a.confirmations = ['u4']; b.confirmations = [];
 
-  const swaps = [{
+  const accepted = {
+    _id: 'sw-u6', mode: 'Exchange', status: 'Accepted', urgency: 'Normal',
+    requester: { _id: 'u6', name: byId('u6').name, department: byId('u6').department },
+    requesterShift: { date: isoOf(addD(nextWeek, 2)), startTime: '09:00', endTime: '17:00', type: 'Morning', department: byId('u6').department },
+    acceptor: { _id: 'u9', name: byId('u9').name },
+    acceptorShift: { date: isoOf(addD(nextWeek, 5)), startTime: '09:00', endTime: '17:00', type: 'Morning', department: byId('u9').department },
+    reason: 'Clinic appointment', availableTimes: 'Friday day shift',
+    createdAt: Date.now() - 1800000, updatedAt: Date.now() - 900000
+  };
+  const swaps = [accepted, {
     _id: 'sw-u5', mode: 'Coverage', status: 'Open', urgency: 'Medium',
     requester: { _id: 'u5', name: byId('u5').name, department: byId('u5').department },
     requesterShift: { date: isoOf(addD(nextWeek, 3)), startTime: '14:00', endTime: '22:00', type: 'Afternoon', department: byId('u5').department },
