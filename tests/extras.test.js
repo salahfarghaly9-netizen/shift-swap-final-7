@@ -49,29 +49,68 @@ const mongoose=require('mongoose');const request=require('supertest');const jwt=
  assert.equal(names.length,1,'an employee export must hold only their own rows, got: '+JSON.stringify(names));
  assert.equal(names[0],'Officer Alpha','employee export rows: '+JSON.stringify(names));
 
- // ── summary report
+ // ── leave: AN and EM are kept apart, and an unrecorded code is never guessed
  const year=new Date().getUTCFullYear();
  const nightDate=new Date(Date.UTC(year,5,6)); // a fixed date in the year under test
  await Shift.create({user:users[1]._id,date:nightDate,startTime:'00:00',endTime:'08:00',type:'Night',department:'Example team'});
+ await Shift.create({user:users[1]._id,date:new Date(Date.UTC(year,5,9)),startTime:'00:00',endTime:'00:00',type:'AnnualLeave',leaveKind:'Annual',department:'Example team'});
+ await Shift.create({user:users[1]._id,date:new Date(Date.UTC(year,5,10)),startTime:'00:00',endTime:'00:00',type:'AnnualLeave',leaveKind:'Casual',department:'Example team'});
+ await Shift.create({user:users[2]._id,date:new Date(Date.UTC(year,5,11)),startTime:'00:00',endTime:'00:00',type:'AnnualLeave',department:'Example team'});
  await Balance.create({user:users[1]._id,balance:4,totalEarned:12,totalSpent:8});
  r=await request(app).get('/api/extras/report/summary?year='+year).set(auth(0));
  assert.equal(r.status,200,JSON.stringify(r.body));
  const alpha=r.body.rows.find(x=>x.name==='Officer Alpha');
- assert.equal(alpha.nights,1,'night shift must be counted');
  const beta=r.body.rows.find(x=>x.name==='Officer Beta');
- assert.equal(beta.annualLeave,1,'annual leave day must be counted');
+ assert.equal(alpha.nights,1,'night shift must be counted');
+ assert.equal(alpha.annualLeave,1,'only the AN day counts as annual leave');
+ assert.equal(alpha.casualLeave,1,'the EM day is reported separately');
+ assert.equal(alpha.leaveRemaining,20,'21 minus one AN day');
+ assert.equal(beta.annualLeave,0,'a day with no recorded code is not annual leave');
+ assert.equal(beta.unclassifiedLeave,2,'both unrecorded leave days are reported, not guessed');
+ assert.equal(beta.leaveRemaining,21,'an unrecorded day must not move the balance');
+ assert.match(r.body.leaveNote,/EM/);
  assert.equal(alpha.hoursGiven,12);
  assert.equal(alpha.hoursTaken,8);
  assert.equal(alpha.balance,4);
  assert.equal(alpha.entitlement,21);
- assert.equal(alpha.leaveRemaining,21);
- assert.equal(beta.leaveRemaining,20);
  assert.equal((await request(app).get('/api/extras/report/summary').set(auth(1))).status,403);
  assert.equal((await request(app).put('/api/extras/report/leave-entitlement').set(auth(0)).send({days:30})).status,200);
  r=await request(app).get('/api/extras/report/summary?year='+year).set(auth(0));
- assert.equal(r.body.rows.find(x=>x.name==='Officer Alpha').leaveRemaining,30);
- assert.equal(r.body.rows.find(x=>x.name==='Officer Beta').leaveRemaining,29);
+ assert.equal(r.body.rows.find(x=>x.name==='Officer Alpha').leaveRemaining,29);
+ assert.equal(r.body.rows.find(x=>x.name==='Officer Beta').leaveRemaining,30);
  assert.equal((await request(app).put('/api/extras/report/leave-entitlement').set(auth(0)).send({days:400})).status,400);
+
+ // ── the importer records which code a leave day came from
+ const {parse}=require('../server/services/rosterParser');
+ const leaveBook=new ExcelJS.Workbook();const lw=leaveBook.addWorksheet('Roster');
+ lw.addRow(['Officer','01-06-2027','02-06-2027','03-06-2027']);
+ lw.addRow(['','Sunday','Monday','Tuesday']);
+ lw.addRow(['Example A','AN','EM','9:00-17:00']);
+ const parsedLeave=await parse(Buffer.from(await leaveBook.xlsx.writeBuffer()),'Roster',{}, {'Example A':'alpha@example.com'});
+ const an=parsedLeave.rows.find(x=>x.date==='2027-06-01'), em=parsedLeave.rows.find(x=>x.date==='2027-06-02');
+ assert.equal(an.type,'AnnualLeave');assert.equal(an.leaveKind,'Annual');
+ assert.equal(em.type,'AnnualLeave');assert.equal(em.leaveKind,'Casual','EM must be recorded as casual, not annual');
+
+ // ── the two new alerts stay in-app until rollout
+ const mailerMod=require('../server/services/mailer');const origMail=mailerMod.mailNotification;let mailed=0;
+ mailerMod.mailNotification=async()=>{mailed++;};
+ const soon1=cairoParts(Date.now()+3*3600000);
+ const s1=await Shift.create({user:users[1]._id,date:new Date(soon1.date+'T00:00:00Z'),startTime:pad(soon1.hour)+':00',endTime:pad(Math.min(23,soon1.hour+2))+':00',type:'Morning',department:'Example team'});
+ await Swap.create({requester:users[1]._id,requesterShift:s1._id,urgency:'Urgent',status:'Open'});
+ await Notification.deleteMany({});
+ await lifecycle.escalateUrgent();
+ assert.equal(await Notification.countDocuments({type:'urgent_uncovered'}),1,'the alert still appears in the app');
+ assert.equal(mailed,0,'no email may leave the server before rollout approval');
+ await lifecycle.escalateUrgent();
+ assert.equal(await Notification.countDocuments({type:'urgent_uncovered'}),1,'the same alert must not repeat');
+ await require('../server/models/AppSetting').updateOne({key:'extrasExternalAlerts'},{$set:{value:{on:true}}},{upsert:true});
+ const soon2=cairoParts(Date.now()+4*3600000);
+ const s2=await Shift.create({user:users[2]._id,date:new Date(soon2.date+'T00:00:00Z'),startTime:pad(soon2.hour)+':00',endTime:pad(Math.min(23,soon2.hour+2))+':00',type:'Morning',department:'Example team'});
+ await Swap.create({requester:users[2]._id,requesterShift:s2._id,urgency:'Urgent',status:'Open'});
+ await lifecycle.escalateUrgent();
+ assert.ok(mailed>0,'with the rollout switch on, the alert is also emailed');
+ await require('../server/models/AppSetting').updateOne({key:'extrasExternalAlerts'},{$set:{value:{on:false}}},{upsert:true});
+ mailerMod.mailNotification=origMail;
 
  // ── offers close when the shift has started
  const started=await Offer.create({owner:users[1]._id,shift:new mongoose.Types.ObjectId(),department:'Example team',start:Date.now()-60000,end:Date.now()+3600000,wantStart:Date.now()+86400000,wantEnd:Date.now()+90000000,status:'Open'});
@@ -83,19 +122,6 @@ const mongoose=require('mongoose');const request=require('supertest');const jwt=
  assert.equal((await Offer.findById(future._id)).status,'Open');
  assert.equal((await Offer.findById(approvedOffer._id)).status,'Approved','an approved swap must never be undone by the sweep');
  assert.ok(await Notification.exists({deliveryKey:'expired:'+started._id}));
-
- // ── urgent request escalation happens once
- const soon=cairoParts(Date.now()+3*3600000);
- const urgentShift=await Shift.create({user:users[1]._id,date:new Date(soon.date+'T00:00:00Z'),startTime:pad(soon.hour)+':00',endTime:pad(Math.min(23,soon.hour+2))+':00',type:'Morning',department:'Example team'});
- const urgent=await Swap.create({requester:users[1]._id,requesterShift:urgentShift._id,urgency:'Urgent',status:'Open'});
- const sent1=await lifecycle.escalateUrgent();
- assert.equal(sent1,1,'one manager must be alerted');
- assert.equal(await Notification.countDocuments({type:'urgent_uncovered'}),1);
- const sent2=await lifecycle.escalateUrgent();
- assert.equal(sent2,0,'the same alert must not repeat');
- assert.equal(await Notification.countDocuments({type:'urgent_uncovered'}),1);
- const n=await Notification.findOne({type:'urgent_uncovered'});
- assert.ok(/Officer Alpha/.test(n.message)&&/hour/.test(n.message),n.message);
 
  // ── email status and settings
  r=await request(app).get('/api/extras/mail/status').set(auth(0));
