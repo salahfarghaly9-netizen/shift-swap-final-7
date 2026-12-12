@@ -96,6 +96,7 @@ small,.muted{font-size:var(--fs-xs);color:var(--ink-3)}
 .legend2 i.lg-office{background:var(--v3-office,#2563EB)}
 .legend2 i.lg-home{background:var(--v3-home-soft,#E4F5EE);border-color:#BFE7D6}
 .legend2 i.lg-unset{background:var(--v3-grey-soft,#EFF1EE);border-color:#C9D2CE;border-style:dashed}
+.legend2 i.lg-leave{background:var(--v3-grey-soft,#EFF1EE);border-color:#D3DAD7}
 .legend2 i.lg-annual{background:var(--v3-annual,#B4690E)}
 .legend2 i.lg-em{background:var(--v3-em,#B3352B)}
 .legend2 i.lg-sick{background:var(--v3-sick,#8E2A22)}
