@@ -264,10 +264,7 @@ function install(){
     orderNav();
     const curPg = (document.querySelector('.pg.on') || {}).id;
     if (curPg === 'pg-bday') { const pg = document.getElementById('pg-bday'); if (pg && !pg.querySelector('#v3-bd')) renderBirthdays(); }
-    if (curPg === 'pg-dash') {
-      const dc = document.getElementById('v3-dash-chips'); if (!dc) renderDashChips();
-      showEmployeeQuote();
-    }
+    if (curPg === 'pg-dash') { const dc = document.getElementById('v3-dash-chips'); if (!dc) renderDashChips(); }
     const onSwap = (document.querySelector('.pg.on') || {}).id === 'pg-swaps';
     const host = document.getElementById('v3-swap');
     if (onSwap && (!host || !host.childNodes.length)) renderSwap();
@@ -430,6 +427,14 @@ async function renderDashChips(){
   host.innerHTML = '<div style="display:flex;gap:8px;margin:0 0 12px">' +
     chip('My week', sh.length + ' shifts', Math.round(hours*10)/10 + ' hours') +
     chip('Swap board', String(openSwaps), 'open offers') + '</div>';
+}
+
+// The quote is independent of the layout setting. Wait for the shared card to render.
+const dailyQuoteSource = document.getElementById('dash-quote-widget-mgr');
+if (dailyQuoteSource) {
+  const watchQuote = new MutationObserver(showEmployeeQuote);
+  watchQuote.observe(dailyQuoteSource, {childList:true, subtree:true, characterData:true});
+  showEmployeeQuote();
 }
 
 if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(install, 400);
