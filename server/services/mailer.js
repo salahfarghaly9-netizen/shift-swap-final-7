@@ -287,10 +287,12 @@ async function providerInfo() {
   return {
     provider: cfg.name,
     source: cfg.source,
-    from: cfg.from || fromAddress(),
+    /* The Apps Script relay decides the From address itself. For that provider
+       `from` is empty and the saved address is only a fallback, so no screen can
+       present it as the sender by mistake. */
+    from: cfg.name === 'apps_script' ? '' : (cfg.from || fromAddress()),
+    fallbackFrom: cfg.from || fromAddress(),
     fromName: cfg.fromName || fromName(),
-    /* The Apps Script relay decides the From address itself, so any address
-       saved here is only a fallback and is not what a recipient sees. */
     senderMode: cfg.name === 'apps_script' ? 'relay' : 'address',
     ready
   };
