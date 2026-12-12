@@ -61,7 +61,7 @@ router.post('/:id/commit',async(req,res)=>{
  if(doc.errors.length)throw new Error('Fix all preview errors before importing.');
  const overrides=req.body.modes||{};doc.rows.forEach((r,i)=>{if(overrides[i]&&['Office','Home','Unspecified'].includes(overrides[i]))r.workMode=overrides[i];});
  const v=await validate(doc.rows,session);if(v.errors.length)throw new Error('Schedule changed or conflicts found. Upload again for a fresh preview.');
- let inserted=[];if(v.rows.length)inserted=await Shift.insertMany(v.rows.map(r=>({user:r.user,date:r.date,startTime:r.startTime,endTime:r.endTime,type:r.type,workMode:r.workMode,department:r.department,importBatch:doc._id,notes:'Imported from Excel'})),{session});
+ let inserted=[];if(v.rows.length)inserted=await Shift.insertMany(v.rows.map(r=>({user:r.user,date:r.date,startTime:r.startTime,endTime:r.endTime,type:r.type,leaveKind:r.leaveKind||'',workMode:r.workMode,department:r.department,importBatch:doc._id,notes:'Imported from Excel'})),{session});
  doc.snapshot=inserted.map(s=>({_id:s._id,user:s.user,date:s.date,startTime:s.startTime,endTime:s.endTime,type:s.type,department:s.department,workMode:s.workMode,status:s.status,updatedAt:s.updatedAt}));
  for(const [officer,email] of Object.entries(doc.people||{})){if(!officer.trim()||!email)continue;const exists=await User.exists({email,isActive:true,$or:[{role:'manager'},{membership:'approved'}]}).session(session);if(exists)await Mapping.updateOne({officer},{$set:{email,reviewedBy:req.user._id}},{upsert:true,session});}
  for(const uid of [...new Set(inserted.map(s=>String(s.user)))])await notify(uid,'schedule_published','New schedule','New shifts were added. Open My Schedule to review.',null,session);
