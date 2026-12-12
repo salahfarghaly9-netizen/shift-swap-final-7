@@ -38,6 +38,7 @@ app.use('/api/shift-notes',   require('./routes/shiftNotes'));
 app.use('/api/trades',        require('./routes/swapTrade'));
 app.use('/api/quotes',        require('./routes/dailyQuote'));
 app.use('/api/icd10',        require('./routes/icd10'));
+app.use('/api/extras',       require('./routes/extras'));
 
 app.get('/api/health', (_req, res) => res.json({
   success:true, app:'Nextcare — Shift Swap System',
@@ -61,6 +62,7 @@ app.use((err, _req, res, _next) => {
 const PORT = parseInt(process.env.PORT,10)||3000;
 if (require.main === module) app.listen(PORT,'0.0.0.0', () => {
   require('./services/notificationService').startReminders();
+  require('./routes/extras').startLifecycle();
   console.log('\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log('  🏥  Nextcare — Shift Swap System');
   console.log('  ✏️   Designed by Salah Farghaly');
