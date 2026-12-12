@@ -34,7 +34,7 @@ function byDay(){
   return map;
 }
 const isLeave = s => ['AnnualLeave','SickLeave','Training'].includes(s.t);
-const cls = s => !s ? 'off' : isLeave(s) ? 'leave' : (s.workMode === 'Office' ? 'office' : 'home');
+const cls = s => !s ? 'off' : isLeave(s) ? (s.t === 'AnnualLeave' ? 'leave' : 'sick') : (s.workMode === 'Office' ? 'office' : 'home');
 const hoursOf = s => {
   const [sh, sm] = String(s.s).split(':').map(Number), [eh, em] = String(s.e).split(':').map(Number);
   let m = (eh * 60 + em) - (sh * 60 + sm); if (m <= 0) m += 1440; return Math.round(m / 60 * 10) / 10;
@@ -63,14 +63,19 @@ function renderMyWeek(){
   if (sel.length) {
     const s = sel[0];
     const canOffer = s.st === 'Confirmed' && !isLeave(s);
-    hero = '<div class="v3-hero-card"><div class="hd"><span class="date">' + DAYS[selDate.getDay()].charAt(0) + DAYS[selDate.getDay()].slice(1).toLowerCase() + ' ' + selDate.getDate() + ' ' + MONTHS[selDate.getMonth()] + '</span>' +
-      '<span class="v3-pill ' + (s.workMode === 'Office' ? 'office' : '') + '">' + (s.workMode === 'Office' ? 'Office' : s.workMode === 'Home' ? 'Home' : 'Location not set') + '</span></div>' +
+    const leave = isLeave(s);
+    const pillCls = leave ? (s.t === 'AnnualLeave' ? 'amber' : 'sick') : (s.workMode === 'Office' ? 'office' : '');
+    const pillTxt = leave ? typeName(s) : (s.workMode === 'Office' ? 'Office' : s.workMode === 'Home' ? 'Home' : 'Location not set');
+    const heroCls = leave ? (s.t === 'AnnualLeave' ? 'leave' : 'sick') : (s.workMode === 'Office' ? 'office' : '');
+    hero = '<div class="v3-hero-card ' + heroCls + '"><div class="hd"><span class="date">' + DAYS[selDate.getDay()].charAt(0) + DAYS[selDate.getDay()].slice(1).toLowerCase() + ' ' + selDate.getDate() + ' ' + MONTHS[selDate.getMonth()] + '</span>' +
+      '<span class="v3-pill ' + pillCls + '">' + pillTxt + '</span></div>' +
       '<div class="v3-big">' + s.s + '<span class="arrow">\u2192</span>' + s.e + '</div>' +
       '<div class="v3-chips"><span class="v3-chip">' + hoursOf(s) + ' h</span><span class="v3-chip">' + typeName(s) + '</span>' + (s.dep ? '<span class="v3-chip">' + s.dep + '</span>' : '') + '</div>' +
+      (leave ? '<div class="v3-chips" style="margin:0"><span class="v3-chip">Not swappable</span></div>' :
       '<div class="v3-actions">' +
         '<button class="v3-btn primary" ' + (canOffer ? '' : 'disabled') + ' data-offer="' + s.id + '">Offer whole shift</button>' +
         '<button class="v3-btn" ' + (canOffer ? '' : 'disabled') + ' data-offer="' + s.id + '">Give hours</button>' +
-      '</div></div>';
+      '</div>') + '</div>';
   } else {
     hero = '<div class="v3-hero-card"><div class="hd"><span class="date">' + DAYS[selDate.getDay()].charAt(0) + DAYS[selDate.getDay()].slice(1).toLowerCase() + ' ' + selDate.getDate() + ' ' + MONTHS[selDate.getMonth()] + '</span><span class="v3-pill grey">Day off</span></div>' +
       '<div class="v3-big" style="font-size:24px">Day off</div><div class="v3-chips"><span class="v3-chip">Open to swap</span></div></div>';
@@ -231,6 +236,8 @@ function mark(){
 function install(){
   if (!ON()) return;
   document.body.classList.add('v3');
+  const bdayNav = document.querySelector('.ni[data-p="bday"]'); if (bdayNav) bdayNav.remove();
+  const bdayPage = document.getElementById('pg-bday'); if (bdayPage) bdayPage.remove();
   tabs();
   const shifts = document.getElementById('pg-shifts');
   if (shifts && !document.getElementById('v3-week')) {
