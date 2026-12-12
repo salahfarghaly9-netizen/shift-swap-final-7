@@ -425,6 +425,13 @@ window.V2 = {
   }
 };
 
+/* the older team-schedule renderer asks for a refresh instead of repainting over this view.
+   It may hand over the roster it just fetched, so a manager import shows up straight away. */
+window.V2.refreshRoster = function(people){
+  if (Array.isArray(people)) { ROSTER = people; ROSTER_AT = Date.now(); } else { ROSTER_AT = 0; }
+  return rosterPage();
+};
+
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { hook(); setTimeout(() => onPage(''), 800); });
 else { hook(); setTimeout(() => onPage(''), 800); }
 })();
