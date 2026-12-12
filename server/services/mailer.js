@@ -61,6 +61,55 @@ async function saveSmtp(cfg) {
   return value;
 }
 
+/* The provider can also be configured from the manager's Email alerts page,
+   so a key can be dropped in from a phone without touching hosting settings.
+   A saved choice wins over the environment. */
+async function getHttpConfig() {
+  const s = await Setting.findOne({ key: 'mailProvider' });
+  const v = s?.value || {};
+  return {
+    provider: String(v.provider || '').toLowerCase(),
+    apiKey: v.apiKeyEnc ? decrypt(v.apiKeyEnc) : '',
+    appsScriptUrl: String(v.appsScriptUrl || ''),
+    secret: v.secretEnc ? decrypt(v.secretEnc) : '',
+    from: String(v.from || ''),
+    fromName: String(v.fromName || '')
+  };
+}
+
+async function saveProviderConfig(body) {
+  const provider = String(body.provider || '').toLowerCase();
+  if (!['brevo', 'resend', 'apps_script', 'smtp', ''].includes(provider)) throw new Error('Choose Brevo, Resend, Apps Script or the SMTP account.');
+  const current = (await Setting.findOne({ key: 'mailProvider' }))?.value || {};
+  const value = {
+    provider,
+    from: String(body.from ?? current.from ?? '').trim(),
+    fromName: String(body.fromName ?? current.fromName ?? '').trim(),
+    appsScriptUrl: String(body.appsScriptUrl ?? current.appsScriptUrl ?? '').trim(),
+    apiKeyEnc: current.apiKeyEnc || null,
+    secretEnc: current.secretEnc || null
+  };
+  if (body.apiKey) value.apiKeyEnc = encrypt(String(body.apiKey).trim());
+  if (body.clearKey) value.apiKeyEnc = null;
+  if (body.secret) value.secretEnc = encrypt(String(body.secret).trim());
+  await Setting.updateOne({ key: 'mailProvider' }, { $set: { value } }, { upsert: true });
+  return value;
+}
+
+/* Which provider will actually send right now, and with what. */
+async function resolveProvider() {
+  const cfg = await getHttpConfig();
+  if (['brevo', 'resend', 'apps_script'].includes(cfg.provider)) return Object.assign({ name: cfg.provider, source: 'app settings' }, cfg);
+  const name = provider();
+  return {
+    name,
+    source: 'hosting settings',
+    apiKey: name === 'brevo' ? process.env.BREVO_API_KEY : name === 'resend' ? process.env.RESEND_API_KEY : '',
+    appsScriptUrl: process.env.APPS_SCRIPT_MAIL_URL,
+    from: '', fromName: ''
+  };
+}
+
 function appUrl() {
   return (process.env.APP_URL || 'https://shift-swap-2-production.up.railway.app').replace(/\/$/, '');
 }
@@ -130,12 +179,12 @@ function failure(providerName, res) {
   return new Error(providerName + ' rejected the email (HTTP ' + res.status + '): ' + detail);
 }
 
-async function sendViaAppsScript(to, subject, text) {
-  const url = process.env.APPS_SCRIPT_MAIL_URL;
+async function sendViaAppsScript(to, subject, text, cfg) {
+  const url = (cfg && cfg.appsScriptUrl) || process.env.APPS_SCRIPT_MAIL_URL;
   if (!url) throw new Error('APPS_SCRIPT_MAIL_URL is not set');
   const res = await httpsJson(url, {
     body: {
-      secret: process.env.APPS_SCRIPT_MAIL_SECRET || '',
+      secret: (cfg && cfg.secret) || process.env.APPS_SCRIPT_MAIL_SECRET || '',
       to,
       subject,
       text: text + '\n\nOpen the shift swap system: ' + appUrl()
@@ -146,13 +195,13 @@ async function sendViaAppsScript(to, subject, text) {
   throw failure('Apps Script', res);
 }
 
-async function sendViaBrevo(to, subject, text) {
-  const apiKey = process.env.BREVO_API_KEY;
+async function sendViaBrevo(to, subject, text, cfg) {
+  const apiKey = (cfg && cfg.apiKey) || process.env.BREVO_API_KEY;
   if (!apiKey) throw new Error('BREVO_API_KEY is not set');
   const res = await httpsJson('https://api.brevo.com/v3/smtp/email', {
     headers: { 'api-key': apiKey, accept: 'application/json' },
     body: {
-      sender: { name: fromName(), email: fromAddress() },
+      sender: { name: (cfg && cfg.fromName) || fromName(), email: (cfg && cfg.from) || fromAddress() },
       to: [{ email: to }],
       subject,
       textContent: text + '\n\nOpen the shift swap system: ' + appUrl()
@@ -162,13 +211,13 @@ async function sendViaBrevo(to, subject, text) {
   throw failure('Brevo', res);
 }
 
-async function sendViaResend(to, subject, text) {
-  const apiKey = process.env.RESEND_API_KEY;
+async function sendViaResend(to, subject, text, cfg) {
+  const apiKey = (cfg && cfg.apiKey) || process.env.RESEND_API_KEY;
   if (!apiKey) throw new Error('RESEND_API_KEY is not set');
   const res = await httpsJson('https://api.resend.com/emails', {
     headers: { Authorization: 'Bearer ' + apiKey },
     body: {
-      from: fromName() + ' <' + fromAddress() + '>',
+      from: ((cfg && cfg.fromName) || fromName()) + ' <' + ((cfg && cfg.from) || fromAddress()) + '>',
       to: [to],
       subject,
       text: text + '\n\nOpen the shift swap system: ' + appUrl()
@@ -206,12 +255,13 @@ async function sendViaSmtp(to, subject, text) {
    caller can record why. */
 async function sendMail(to, subject, text) {
   if (!to) throw new Error('No recipient address');
-  switch (provider()) {
-    case 'apps_script': await sendViaAppsScript(to, subject, text); return true;
-    case 'brevo': await sendViaBrevo(to, subject, text); return true;
-    case 'resend': await sendViaResend(to, subject, text); return true;
+  const cfg = await resolveProvider();
+  switch (cfg.name) {
+    case 'apps_script': await sendViaAppsScript(to, subject, text, cfg); return true;
+    case 'brevo': await sendViaBrevo(to, subject, text, cfg); return true;
+    case 'resend': await sendViaResend(to, subject, text, cfg); return true;
     case 'smtp': return sendViaSmtp(to, subject, text);
-    default: throw new Error('Unknown MAIL_PROVIDER "' + provider() + '"');
+    default: throw new Error('Unknown MAIL_PROVIDER "' + (cfg.name || '') + '"');
   }
 }
 
@@ -229,12 +279,18 @@ async function mailNotification(userId, title, message) {
 }
 
 /* What the manager's Email alerts page shows, without exposing any secret. */
-function providerInfo() {
-  const name = provider();
-  const ready = name === 'smtp' ? null : (name === 'apps_script' ? !!process.env.APPS_SCRIPT_MAIL_URL
-    : name === 'brevo' ? !!process.env.BREVO_API_KEY
-      : name === 'resend' ? !!process.env.RESEND_API_KEY : false);
-  return { provider: name, from: fromAddress(), fromName: fromName(), ready };
+async function providerInfo() {
+  const cfg = await resolveProvider();
+  const ready = cfg.name === 'smtp' ? null
+    : cfg.name === 'apps_script' ? !!cfg.appsScriptUrl
+      : cfg.name === 'brevo' || cfg.name === 'resend' ? !!cfg.apiKey : false;
+  return {
+    provider: cfg.name,
+    source: cfg.source,
+    from: cfg.from || fromAddress(),
+    fromName: cfg.fromName || fromName(),
+    ready
+  };
 }
 
-module.exports = { encrypt, getSmtp, saveSmtp, sendMail, mailNotification, appUrl, provider, providerInfo };
+module.exports = { encrypt, getSmtp, saveSmtp, sendMail, mailNotification, appUrl, provider, providerInfo, getHttpConfig, saveProviderConfig, resolveProvider };
