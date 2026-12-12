@@ -181,3 +181,5 @@ window.cancelMarket=async function(id){
   CANCEL_ARMED=null;clearTimeout(CANCEL_TIMER);
   try{await api('/market/'+id,{method:'DELETE'});await loadMarket();toast('success','Offer removed from the market');}catch(e){toast('error',e.message);}
 };
+
+{const link=document.createElement('link');link.rel='stylesheet';link.href='/design-v3.css?v=1';document.head.appendChild(link);const s3=document.createElement('script');s3.src='/design-v3.js?v=1';document.body.appendChild(s3);}
