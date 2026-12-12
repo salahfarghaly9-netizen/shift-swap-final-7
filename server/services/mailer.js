@@ -1,7 +1,22 @@
-/* Email delivery for notifications. SMTP settings are stored in AppSetting
-   (key 'smtp') so the manager can configure them from the app without a
-   redeploy. The password is encrypted at rest with JWT_SECRET. */
+/* Email delivery for notifications.
+
+   Railway's free plan blocks outbound SMTP (connections to 465 and 587 time
+   out), so email leaves the server through an HTTPS email API. The provider is
+   picked from the environment:
+
+     MAIL_PROVIDER           apps_script | brevo | resend | smtp (auto when unset)
+     MAIL_FROM               sender address (default nc.shiftswap@gmail.com)
+     MAIL_FROM_NAME          sender display name (default "Nextcare Shift Swap")
+     APPS_SCRIPT_MAIL_URL    Google Apps Script web app that sends as that Gmail
+     APPS_SCRIPT_MAIL_SECRET shared secret the script checks
+     BREVO_API_KEY           Brevo v3 API key
+     RESEND_API_KEY          Resend API key
+
+   SMTP stays available as a fallback configured from the app itself
+   (AppSetting key 'smtp'); its password is encrypted at rest with JWT_SECRET.
+   Nothing here ever logs the API key or the SMTP password. */
 const crypto = require('crypto');
+const https = require('https');
 const Setting = require('../models/AppSetting');
 
 let cache = null, cacheAt = 0;
@@ -50,7 +65,120 @@ function appUrl() {
   return (process.env.APP_URL || 'https://shift-swap-2-production.up.railway.app').replace(/\/$/, '');
 }
 
-async function sendMail(to, subject, text) {
+function fromAddress() {
+  return String(process.env.MAIL_FROM || 'nc.shiftswap@gmail.com').trim();
+}
+function fromName() {
+  return String(process.env.MAIL_FROM_NAME || 'Nextcare Shift Swap').trim();
+}
+
+function provider() {
+  const explicit = String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
+  if (explicit) return explicit;
+  if (process.env.APPS_SCRIPT_MAIL_URL) return 'apps_script';
+  if (process.env.BREVO_API_KEY) return 'brevo';
+  if (process.env.RESEND_API_KEY) return 'resend';
+  return 'smtp';
+}
+
+/* Small HTTPS JSON client. No dependencies, so it works on the free plan's
+   Node runtime without fetch assumptions. Follows a 302 to a GET, which is how
+   an Apps Script web app returns its JSON body. */
+function httpsJson(urlStr, opts = {}) {
+  const method = opts.method || 'POST';
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+  const body = opts.body == null ? null : Buffer.from(JSON.stringify(opts.body), 'utf8');
+  const timeoutMs = opts.timeoutMs || 20000;
+  const redirects = opts.redirects == null ? 3 : opts.redirects;
+
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(urlStr); } catch { return reject(new Error('Invalid email endpoint URL')); }
+    if (u.protocol !== 'https:') return reject(new Error('Email endpoint must be https'));
+    if (body) headers['Content-Length'] = body.length;
+    const req = https.request({
+      hostname: u.hostname,
+      port: u.port || 443,
+      path: (u.pathname || '/') + (u.search || ''),
+      method,
+      headers,
+      timeout: timeoutMs
+    }, res => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', c => { if (data.length < 20000) data += c; });
+      res.on('end', () => {
+        const status = res.statusCode || 0;
+        if ([301, 302, 303, 307, 308].includes(status) && res.headers.location && redirects > 0) {
+          const next = new URL(res.headers.location, u).toString();
+          return httpsJson(next, { method: 'GET', headers: {}, body: null, timeoutMs, redirects: redirects - 1 }).then(resolve, reject);
+        }
+        let json = null;
+        try { json = data ? JSON.parse(data) : null; } catch { /* non-JSON body */ }
+        resolve({ status, json, text: data });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('Email service did not answer within ' + Math.round(timeoutMs / 1000) + 's')));
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+function failure(providerName, res) {
+  const detail = (res.json && (res.json.error || res.json.message)) || (res.text || '').slice(0, 200) || 'no response body';
+  return new Error(providerName + ' rejected the email (HTTP ' + res.status + '): ' + detail);
+}
+
+async function sendViaAppsScript(to, subject, text) {
+  const url = process.env.APPS_SCRIPT_MAIL_URL;
+  if (!url) throw new Error('APPS_SCRIPT_MAIL_URL is not set');
+  const res = await httpsJson(url, {
+    body: {
+      secret: process.env.APPS_SCRIPT_MAIL_SECRET || '',
+      to,
+      subject,
+      text: text + '\n\nOpen the shift swap system: ' + appUrl()
+    }
+  });
+  if (res.status >= 200 && res.status < 300 && res.json && res.json.ok) return res.json;
+  if (res.json && res.json.ok === false) throw new Error('Apps Script refused the email: ' + (res.json.error || 'unknown reason'));
+  throw failure('Apps Script', res);
+}
+
+async function sendViaBrevo(to, subject, text) {
+  const apiKey = process.env.BREVO_API_KEY;
+  if (!apiKey) throw new Error('BREVO_API_KEY is not set');
+  const res = await httpsJson('https://api.brevo.com/v3/smtp/email', {
+    headers: { 'api-key': apiKey, accept: 'application/json' },
+    body: {
+      sender: { name: fromName(), email: fromAddress() },
+      to: [{ email: to }],
+      subject,
+      textContent: text + '\n\nOpen the shift swap system: ' + appUrl()
+    }
+  });
+  if (res.status >= 200 && res.status < 300) return res.json || {};
+  throw failure('Brevo', res);
+}
+
+async function sendViaResend(to, subject, text) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) throw new Error('RESEND_API_KEY is not set');
+  const res = await httpsJson('https://api.resend.com/emails', {
+    headers: { Authorization: 'Bearer ' + apiKey },
+    body: {
+      from: fromName() + ' <' + fromAddress() + '>',
+      to: [to],
+      subject,
+      text: text + '\n\nOpen the shift swap system: ' + appUrl()
+    }
+  });
+  if (res.status >= 200 && res.status < 300) return res.json || {};
+  throw failure('Resend', res);
+}
+
+async function sendViaSmtp(to, subject, text) {
   const cfg = await getSmtp();
   if (!cfg?.enabled || !cfg.host || !cfg.user || !cfg.passEnc) return false;
   const pass = decrypt(cfg.passEnc);
@@ -65,11 +193,26 @@ async function sendMail(to, subject, text) {
     socketTimeout: 15000
   });
   await transport.sendMail({
-    from: cfg.from ? `"Nextcare Shift Swap" <${cfg.from}>` : `"Nextcare Shift Swap" <${cfg.user}>`,
+    from: cfg.from ? '"Nextcare Shift Swap" <' + cfg.from + '>' : '"Nextcare Shift Swap" <' + cfg.user + '>',
     to, subject,
     text: text + '\n\nOpen the shift swap system: ' + appUrl()
   });
   return true;
+}
+
+/* Sends one plain-text email. Returns true when the provider accepted it,
+   false only when SMTP is the provider and it is not configured. Throws with a
+   readable message when the provider is configured but the send failed, so the
+   caller can record why. */
+async function sendMail(to, subject, text) {
+  if (!to) throw new Error('No recipient address');
+  switch (provider()) {
+    case 'apps_script': await sendViaAppsScript(to, subject, text); return true;
+    case 'brevo': await sendViaBrevo(to, subject, text); return true;
+    case 'resend': await sendViaResend(to, subject, text); return true;
+    case 'smtp': return sendViaSmtp(to, subject, text);
+    default: throw new Error('Unknown MAIL_PROVIDER "' + provider() + '"');
+  }
 }
 
 /* Fire-and-forget email copy of an in-app notification. Never throws. */
@@ -85,4 +228,13 @@ async function mailNotification(userId, title, message) {
   }
 }
 
-module.exports = { encrypt, getSmtp, saveSmtp, sendMail, mailNotification, appUrl };
+/* What the manager's Email alerts page shows, without exposing any secret. */
+function providerInfo() {
+  const name = provider();
+  const ready = name === 'smtp' ? null : (name === 'apps_script' ? !!process.env.APPS_SCRIPT_MAIL_URL
+    : name === 'brevo' ? !!process.env.BREVO_API_KEY
+      : name === 'resend' ? !!process.env.RESEND_API_KEY : false);
+  return { provider: name, from: fromAddress(), fromName: fromName(), ready };
+}
+
+module.exports = { encrypt, getSmtp, saveSmtp, sendMail, mailNotification, appUrl, provider, providerInfo };
