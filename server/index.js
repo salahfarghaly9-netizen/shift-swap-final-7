@@ -21,7 +21,7 @@ const app = express();
 app.use(cors({origin:'*',methods:['GET','POST','PUT','PATCH','DELETE','OPTIONS'],allowedHeaders:['Content-Type','Authorization']}));
 app.use(express.json({limit:'2mb'}));
 app.use(express.urlencoded({extended:false}));
-if (process.env.NODE_ENV !== 'test') app.use(morgan((tokens,req,res)=>req.path.startsWith('/api/calendar-feed/feed/')?'GET /api/calendar-feed/feed/[redacted] '+res.statusCode:tokens.method(req,res)+' '+tokens.url(req,res)+' '+tokens.status(req,res)));
+if (process.env.NODE_ENV !== 'test') app.use(morgan((tokens,req,res)=>req.path.startsWith('/api/calendar-feed/feed/')?'GET /api/calendar-feed/feed/[redacted] '+res.statusCode:tokens.method(req,res)+' '+(req.path==='/reset.html'?req.path:tokens.url(req,res))+' '+tokens.status(req,res)));
 
 app.use('/api/auth',          require('./routes/auth'));
 app.use('/api/team-roster',require('./routes/teamRoster'));
@@ -47,6 +47,10 @@ app.get('/api/health', (_req, res) => res.json({
 }));
 
 const publicDir = path.join(__dirname, '..', 'public');
+app.get('/reset.html', (_req,res) => {
+  res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
+  res.sendFile(path.join(publicDir,'reset.html'), {cacheControl:false});
+});
 app.use(express.static(publicDir));
 app.get('*', (_req, res) => res.sendFile(path.join(publicDir, 'index.html')));
 
