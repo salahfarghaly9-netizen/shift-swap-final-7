@@ -131,6 +131,7 @@ const mongoose=require('mongoose');const request=require('supertest');const jwt=
  r=await request(app).put('/api/extras/mail/config').set(auth(0)).send({provider:'brevo',apiKey:'test-key-not-real',from:'nc.shiftswap@gmail.com',fromName:'Nextcare Shift Swap'});
  assert.equal(r.status,200,JSON.stringify(r.body));
  assert.equal(r.body.provider,'brevo');
+ assert.equal(r.body.senderMode,'address','a direct provider sends from the address we give it');
  assert.equal(r.body.ready,true);
  assert.equal(r.body.source,'app settings');
  assert.ok(!JSON.stringify(r.body).includes('test-key-not-real'),'the key must never come back');
@@ -138,6 +139,11 @@ const mongoose=require('mongoose');const request=require('supertest');const jwt=
  assert.equal(r.status,400,'a bad key must report the provider error, not claim success');
  assert.match(r.body.message,/Brevo|Email|key/i);
  assert.equal((await request(app).put('/api/extras/mail/config').set(auth(0)).send({provider:'nonsense'})).status,400);
+ // The Apps Script relay picks the From address itself, so the card must not claim one.
+ r=await request(app).put('/api/extras/mail/config').set(auth(0)).send({provider:'apps_script',appsScriptUrl:'https://example.test/exec'});
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ assert.equal(r.body.provider,'apps_script');
+ assert.equal(r.body.senderMode,'relay','Apps Script is relay-managed');
 
  await mongoose.disconnect();await db.stop();
  console.log('extras tests passed');
