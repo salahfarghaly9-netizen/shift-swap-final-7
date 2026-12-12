@@ -129,27 +129,46 @@ async function rejectMember(id){if(!confirm('Reject this registration?'))return;
 // ICD-10 lookup entry removed at Salah's request (17:28 voice note): the page still exists at
 // /icd10.html for anyone with a direct link, but it is no longer offered in the sidebar.
 
-/* Forgot password: the link is live, but email sending is not available from
-   this host yet, so the panel says so instead of promising an inbox message. */
+/* Self-service password recovery. The server owns eligibility and email delivery. */
 (function () {
   function build() {
     var host = document.getElementById('au-in');
     if (!host || document.getElementById('fp-link')) return;
     var link = document.createElement('button');
-    link.id = 'fp-link';
-    link.type = 'button';
-    link.className = 'bf';
+    link.id = 'fp-link'; link.type = 'button'; link.className = 'bf';
     link.style.cssText = 'background:none;color:#0f766e;box-shadow:none;padding:6px 0;margin-top:4px;font-size:13px;text-decoration:underline;';
     link.textContent = 'Forgot password?';
-    var panel = document.createElement('div');
-    panel.id = 'fp-panel';
-    panel.style.display = 'none';
-    panel.innerHTML = '<p style="font-size:13px;color:#64748b;margin:10px 0 0;line-height:1.5">Password reset by email is not available yet. Ask your manager to set a new password for you from the admin panel.</p>';
+    link.setAttribute('aria-expanded','false'); link.setAttribute('aria-controls','fp-panel');
+    var panel = document.createElement('form');
+    panel.id = 'fp-panel'; panel.hidden = true;
+    panel.style.cssText = 'text-align:left;margin-top:10px;padding:12px;border:1px solid #d6e5e4;border-radius:12px;';
+    panel.innerHTML = `<label for="fp-email" style="display:block;color:#334155;font-size:13px;margin-bottom:6px">Systo account email</label>
+      <input id="fp-email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px">
+      <button class="bf" type="submit" style="margin-top:8px">Send reset link</button>
+      <p role="status" aria-live="polite" style="margin:8px 0 0;color:#475569;font-size:13px;line-height:1.45"></p>`;
+    var email = panel.querySelector('input'), send = panel.querySelector('button'), status = panel.querySelector('[role=status]');
     link.onclick = function () {
-      panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+      panel.hidden = !panel.hidden;
+      link.setAttribute('aria-expanded', String(!panel.hidden));
+      if (!panel.hidden) {
+        if (!email.value) email.value = document.getElementById('li-em')?.value || '';
+        email.focus();
+      }
     };
-    host.appendChild(link);
-    host.appendChild(panel);
+    panel.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (send.disabled) return;
+      send.disabled = true;
+      status.textContent = 'Requesting a reset link…';
+      try {
+        var response = await fetch('/api/auth/forgot-password', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({email:email.value.trim()})});
+        if (!response.ok) throw new Error('Request unavailable');
+        status.textContent = 'If this address can receive a reset link, check your inbox and spam folder. Use the latest link within 30 minutes.';
+      } catch (_) {
+        status.textContent = 'Could not request a link right now. Try again later.';
+      } finally { send.disabled = false; }
+    });
+    host.appendChild(link); host.appendChild(panel);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
   else build();

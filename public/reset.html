@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reset password · Nextcare Shift Swap</title>
 <style>
@@ -43,6 +44,7 @@
   var msg = document.getElementById('msg');
   var go = document.getElementById('go');
   function show(kind, text) { msg.className = 'msg ' + kind; msg.textContent = text; }
+  if (token) history.replaceState(null, '', location.pathname);
   if (!token) { show('err', 'This link is missing its token. Request a new reset link from the sign-in page.'); go.disabled = true; return; }
   document.getElementById('f').addEventListener('submit', async function (e) {
     e.preventDefault();

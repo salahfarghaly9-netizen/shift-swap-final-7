@@ -56,7 +56,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
 
   // Skip non-GET and cross-origin
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname === '/reset.html') return;
 
   // API calls → Network First
   if (url.pathname.startsWith('/api/')) {
