@@ -794,9 +794,15 @@ body {
   .con { padding: 18px 16px; }
   .np { right: 10px; left: 10px; width: auto; }
   .lc { padding: 28px 20px; }
-  .tb { padding: 0 16px; }
+  .tb { padding: 0 16px; gap: 8px; }
+  .tbl2 { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+  .pt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: 16px; }
+  .tbr { flex: 0 0 auto; gap: 8px; }
+  #hdDemo { display: none !important; }
 }
 @media(max-width: 480px) {
+  #clk { display: none; }
+  .tbr .bd2 { padding: 6px 10px; font-size: 12px; }
   .sts { grid-template-columns: 1fr; }
   .ug  { grid-template-columns: 1fr; }
   .qcard-quote { font-size: 17px; }
@@ -1229,7 +1235,7 @@ body {
         <div class="pg" id="pg-approvals">
           <div class="ph"><h2>Approvals</h2><p>Review and action swap requests</p></div>
           <div class="pgt">
-            <button class="pgtb on" onclick="setATab('Accepted',this)">⏳ Awaiting (3)</button>
+            <button class="pgtb on" onclick="setATab('Accepted',this)">⏳ Awaiting (<span id="ap-awaiting">0</span>)</button>
             <button class="pgtb"    onclick="setATab('Approved',this)">✅ Approved</button>
             <button class="pgtb"    onclick="setATab('Rejected',this)">❌ Rejected</button>
           </div>
@@ -1947,7 +1953,7 @@ async function rMgrStats(){
   try{
     const d=await api('/swaps/stats/summary');const st=d.stats||{};
     const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
-    set('mst-total',TEAM.length);set('mst-pend',st.accepted||0);set('mst-urg',st.urgent||0);set('mst-appr',st.approved||0);
+    set('mst-total',TEAM.filter(u=>u.active!==false).length);set('mst-pend',st.accepted||0);set('mst-urg',st.urgent||0);set('mst-appr',st.approved||0);
     set('rp-tot',st.total||0);set('rp-appr',st.approved||0);set('rp-rej',st.rejected||0);set('rp-open',st.open||0);
     const tot=st.total||1;
     [['a',st.approved||0],['p',st.accepted||0],['o',st.open||0],['r',st.rejected||0]].forEach(([k,v])=>{
@@ -2217,6 +2223,8 @@ function rMgrPend(){
 }
 
 function rAppr(){
+  const aw=document.getElementById('ap-awaiting');
+  if(aw)aw.textContent=SWAPS.filter(s=>s.status==='Accepted').length;
   const list=SWAPS.filter(s=>s.status===ATAB);
   document.getElementById('ap-list').innerHTML=!list.length
     ?'<div class="empty"><div class="ei">✓</div><p>Nothing here</p></div>'
@@ -3705,5 +3713,6 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); 
 <script src="/roster.js"></script>
 <script src="/email-alerts.js"></script>
 <script src="/app-v2.js"></script>
+<script src="/demo.js"></script>
 </body>
-   </html>
+       </html>
