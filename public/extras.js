@@ -140,12 +140,18 @@
     try {
       var d = await api('/extras/on-now');
       count.textContent = d.count + (d.count === 1 ? ' person' : ' people');
-      if (!d.count) { list.innerHTML = '<p class="x-muted">Nobody is on shift this minute.</p>'; return; }
-      list.innerHTML = d.on.map(function (p) {
-        var mode = p.workMode === 'Office' ? 'Office' : p.workMode === 'Home' ? 'At home' : 'Work mode not set';
-        return '<div class="x-person"><span class="x-av">' + esc(initials(p.name)) + '</span><div>' +
-          '<b>' + esc(p.name) + '</b><small>' + esc(mode) + ' · until ' + esc(clock(p.until)) + '</small></div></div>';
-      }).join('');
+      if (!d.count) { list.innerHTML = '<p class="x-muted">Nobody is on shift right now.</p>'; return; }
+      // short and phone-first: the names in one line, times only while they still fit
+      var nm = d.on.map(function (p) { return p.name; });
+      var line = nm.length === 1 ? nm[0] + ' is on shift now'
+        : nm.length === 2 ? nm[0] + ' and ' + nm[1] + ' are on shift now'
+        : nm.slice(0, 2).join(', ') + ' and ' + (nm.length - 2) + ' more are on shift now';
+      var times = nm.length === 1 ? 'until ' + clock(d.on[0].until)
+        : nm.length === 2 ? d.on.map(function (p) {
+          return String(p.name).split(' ')[0] + ' until ' + clock(p.until);
+        }).join(' · ') : '';
+      list.innerHTML = '<p style="margin:0;font-size:14px;line-height:1.4"><b>' + esc(line) + '</b></p>' +
+        (times ? '<p class="x-muted" style="margin:2px 0 0">' + esc(times) + '</p>' : '');
     } catch (e) {
       list.innerHTML = '<p class="x-muted">' + esc(e.message) + '</p>';
     }
