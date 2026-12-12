@@ -146,3 +146,10 @@ body.v3 #pg-swaps #shift-market>p,
 body.v3 #pg-swaps #shift-market>.wf-tabs,
 body.v3 #pg-swaps #shift-market>#market-list,
 body.v3 #pg-swaps #shift-market>button{display:none}
+
+body.v3 #pg-swaps #shift-market{background:transparent;border:0;box-shadow:none;padding:0;margin:0}
+body.v3 #pg-swaps #shift-market>#market-form:empty{display:none}
+body.v3 #pg-shifts .ph,
+body.v3 #pg-shifts #week-cards,
+body.v3 #pg-shifts>.card{display:none}
+body.v3 #v3-week{margin-bottom:8px}
