@@ -1,5 +1,11 @@
 const express = require('express');
 const User = require('../models/User');
+const Person = require('../models/RosterPerson');
+const Offer = require('../models/MarketOffer');
+const Shift = require('../models/Shift');
+const Swap = require('../models/SwapRequest');
+const Notification = require('../models/Notification');
+const Audit = require('../models/ScheduleAudit');
 const { protect, managerOnly } = require('../middleware/auth');
 const router = express.Router();
 router.use(protect);
@@ -34,6 +40,32 @@ router.patch('/:id', managerOnly, async (req, res) => {
     res.json({success:true, user});
   } catch(err) { res.status(500).json({success:false,message:err.message}); }
 });
+
+// Manager deletes a stray or test account. Roster names are kept; only the login and its data go.
+router.delete('/:id', managerOnly, async (req, res) => {
+  try {
+    const id = req.params.id;
+    if (id === String(req.user._id)) return res.status(400).json({success:false,message:'You cannot delete your own manager account.'});
+    const user = await User.findById(id);
+    if (!user) return res.status(404).json({success:false,message:'User not found'});
+    if (user.role === 'manager' && (await User.countDocuments({role:'manager'})) <= 1) {
+      return res.status(400).json({success:false,message:'Keep at least one manager account.'});
+    }
+    await Person.updateMany({linkedUser: user._id}, {$set:{linkedUser:null,linkedAt:null,linkedBy:null}});
+    const offers = await Offer.find({owner: user._id}).select('_id partner');
+    for (const o of offers) {
+      if (o.partner) await Offer.updateOne({_id:o.partner,status:'Matched'},{$set:{status:'Open',partner:null,confirmations:[]}});
+      await Offer.deleteOne({_id:o._id});
+    }
+    await Shift.deleteMany({user: user._id});
+    await Swap.deleteMany({$or:[{requester:user._id},{acceptor:user._id}]});
+    await Notification.deleteMany({user: user._id});
+    await User.deleteOne({_id: user._id});
+    await Audit.create({actor:req.user._id,action:'user_deleted',resource:String(user._id),after:{name:user.name,email:user.email}});
+    res.json({success:true, deleted:{id:String(user._id),name:user.name,email:user.email}});
+  } catch(err) { res.status(500).json({success:false,message:err.message}); }
+});
+
 // Manager can set a new password for a team member (they share it in person).
 router.post('/:id/reset-password', managerOnly, async (req, res) => {
   try {
