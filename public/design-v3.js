@@ -272,6 +272,38 @@ function install(){
   });
   try { renderMyWeek(); renderApprovals(); mark(); fixTitle(); } catch (e) {}
   document.addEventListener('click', () => setTimeout(mark, 60));
+  try { ensureCredits(); setInterval(ensureCredits, 1500); } catch (e) {}
+}
+
+/* Credit line: Salah asked for it in every part of the system. */
+const CREDIT = 'Designed and developed by Salah Farghaly';
+function creditStyle(el, extra) {
+  el.className = 'systo-credit';
+  el.style.cssText = 'font-size:10.5px;letter-spacing:.2px;color:#8A9A95;text-align:center;padding:16px 8px 10px;line-height:1.5;' + (extra || '');
+}
+function ensureCredits() {
+  const lc = document.querySelector('#ls .lc');
+  if (lc && !lc.querySelector('.systo-credit')) {
+    const d = document.createElement('div'); d.textContent = CREDIT;
+    creditStyle(d, 'margin-top:14px;border-top:1px solid #E3E7E2;padding-top:10px;');
+    lc.appendChild(d);
+  }
+  const lf = document.querySelector('#ls .lf');
+  if (lf && lf.dataset.credit !== '1') {
+    lf.dataset.credit = '1';
+    lf.innerHTML = 'Designed and developed by <strong>Salah Farghaly</strong> \u00b7 salahfarghaly9@gmail.com<br>\u00a9 2026 Nextcare Medical Care';
+  }
+  const sbf = document.querySelector('.sbf');
+  if (sbf && sbf.dataset.credit !== '1') {
+    sbf.dataset.credit = '1';
+    sbf.innerHTML = '<strong>Systo</strong>Nextcare Medical Care<br><span style="display:inline-block;margin-top:4px;opacity:.8">Designed and developed by <a href="mailto:salahfarghaly9@gmail.com">Salah Farghaly</a></span>';
+  }
+  document.querySelectorAll('[id^="pg-"]').forEach(p => {
+    if (p.querySelector(':scope > .systo-credit')) return;
+    const d = document.createElement('div'); d.textContent = CREDIT;
+    creditStyle(d, 'margin-top:10px;border-top:1px solid #EDEFEA;padding-bottom:22px;');
+    p.appendChild(d);
+  });
 }
 
 if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(install, 400);
