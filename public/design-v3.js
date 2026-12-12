@@ -3,7 +3,7 @@
 (() => {
 if (window.__V3_LOADED) return; window.__V3_LOADED = true;
 
-const ON = () => location.search.indexOf('v3=1') !== -1 || localStorage.getItem('design_v3') === '1';
+const ON = () => location.search.indexOf('v3=0') === -1;
 const P = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + P(d.getMonth() + 1) + '-' + P(d.getDate());
 const DAYS = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
