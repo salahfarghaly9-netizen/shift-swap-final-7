@@ -107,3 +107,4 @@ body.v3 .wf-summary{background:#F8F9F6;border-radius:12px}
   body.v3 #pg-shifts > .card{display:none}
   body.v3 #v3-week{margin-bottom:8px}
 }
+@media(max-width:768px){ body.v3 .wf-check{display:none} }
