@@ -74,6 +74,34 @@ function weekHas(people, week){
   return people.some(p => (p.entries||[]).some(e => days.has(e.date) && e.type !== 'Off'));
 }
 
+/* Team schedule status colours follow the approved palette: blue office, green home,
+   amber annual leave, rose casual/emergency leave (only when the record carries that code),
+   dark red sick, neutral for an unrecorded work location and training, outlined day off. */
+const STATUS = {
+  office:{cls:'office',label:'Office',short:'Office'},
+  home:{cls:'home',label:'Home',short:'Home'},
+  unset:{cls:'unset',label:'Not set',short:'Not set'},
+  annual:{cls:'annual',label:'Annual leave',short:'Annual'},
+  em:{cls:'em',label:'Casual leave (EM)',short:'Casual (EM)'},
+  sick:{cls:'sick',label:'Sick leave',short:'Sick'},
+  training:{cls:'neutral',label:'Training',short:'Training'},
+  off:{cls:'off',label:'Day off',short:'Day off'}
+};
+const LEGEND = ['office','home','unset','annual','em','sick','training','off'];
+function entryStatus(e){
+  if (!e || e.type === 'Off') return 'off';
+  if (e.type === 'SickLeave') return 'sick';
+  if (e.type === 'AnnualLeave') return e.leaveKind === 'Casual' ? 'em' : 'annual';
+  if (e.type === 'Training') return 'training';
+  return e.workMode === 'Office' ? 'office' : e.workMode === 'Home' ? 'home' : 'unset';
+}
+function statusChip(e, mobile){
+  const k = entryStatus(e), s = STATUS[k];
+  const place = k === 'office' || k === 'home' || k === 'unset';
+  const head = place ? e.startTime + '\u2013' + e.endTime + (e.endTime < e.startTime ? ' +1' : '') : s.label;
+  return '<span class="chip2 ' + s.cls + '"><b>' + head + '</b>' + (place ? (mobile ? ' \u00b7 ' + s.label : '<br>' + s.label) : '') + '</span>';
+}
+
 function renderRoster(people){
   const host = document.getElementById('team-roster-list');
   if (!host) return;
@@ -103,34 +131,34 @@ function renderRoster(people){
   const rows = list.map(p => {
     const cells = days.map(d => {
       const es = (p.entries||[]).filter(e => e.date === d);
-      const inner = es.length ? es.map(e => {
-        const leave = ['AnnualLeave','SickLeave','Training'].includes(e.type);
-        const off = e.type === 'Off';
-        const cls = leave ? 'leave' : off ? 'off' : (e.workMode === 'Office' ? 'office' : 'home');
-        const label = off ? 'Day off' : leave ? (e.type==='AnnualLeave'?'Annual leave':e.type==='SickLeave'?'Sick leave':'Training') : e.startTime + '\u2013' + e.endTime + (e.endTime < e.startTime ? ' +1' : '');
-        return '<span class="chip2 ' + cls + '"><b>' + label + '</b>' + (off||leave?'':'<br>'+(e.workMode==='Office'?'Office':e.workMode==='Home'?'Home':'\u2014')) + '</span>';
-      }).join('') : '<span class="chip2 off">\u2014</span>';
+      const inner = es.length ? es.map(e => statusChip(e, false)).join('') : '<span class="chip2 off">\u2014</span>';
       return '<div class="gc' + (d===today?' today':'') + '">' + inner + '</div>';
     }).join('');
     return '<div class="gn">' + esc(p.name) + '<small>HR ' + esc(p.hrCode || '\u2014') + (p.linkedUser ? '' : ' \u00b7 not linked') + '</small></div>' + cells;
   }).join('');
 
+  // the phone list shows one day; if the chosen day is not in the shown week, fall back to Monday
+  const mday = days.includes(MOBDAY) ? MOBDAY : days[0];
   const mob = list.map(p => {
-    const es = (p.entries||[]).filter(e => e.date === (MOBDAY || days[0]));
-    return '<div class="mrow"><h5>' + esc(p.name) + '</h5>' + (es.length ? es.map(e => {
-      const leave = ['AnnualLeave','SickLeave','Training'].includes(e.type), off = e.type === 'Off';
-      const cls = leave ? 'leave' : off ? 'off' : (e.workMode === 'Office' ? 'office' : 'home');
-      return '<span class="chip2 ' + cls + '"><b>' + (off ? 'Day off' : leave ? e.type.replace(/([A-Z])/g,' $1').trim() : e.startTime + '–' + e.endTime) + '</b>' + (off||leave?'':' · ' + (e.workMode === 'Office' ? 'Office' : 'Home')) + '</span>';
-    }).join('') : '<span class="chip2 off">—</span>') + '</div>';
+    const es = (p.entries||[]).filter(e => e.date === mday);
+    return '<div class="mrow"><h5>' + esc(p.name) + '</h5>' + (es.length ? es.map(e => statusChip(e, true)).join('') : '<span class="chip2 off">\u2014</span>') + '</div>';
   }).join('');
 
-  const daytabs = '<div class="daytabs">' + days.map((d,i) =>
-    '<button data-d="' + d + '" class="' + ((MOBDAY||days[0])===d?'on':'') + '">' + fmtDay(d) + '</button>').join('') + '</div>';
+  const daytabs = '<div class="daytabs">' + days.map(d =>
+    '<button data-d="' + d + '" class="' + (mday===d?'on':'') + '">' + fmtDay(d) + '</button>').join('') + '</div>';
+
+  const shown = new Set(['off']);
+  list.forEach(p => (p.entries||[]).forEach(e => { if (days.includes(e.date)) shown.add(entryStatus(e)); }));
+  const legend = '<div class="legend2">' + LEGEND.filter(k => shown.has(k)).map(k =>
+    '<span><i class="lg-' + k + '"></i>' + STATUS[k].short + '</span>').join('') + '</div>';
 
   host.innerHTML = bar + stale +
     '<div class="grid2">' + headCells + rows + '</div>' +
-    daytabs + '<div class="moblist">' + mob + '</div>' +
-    '<div class="legend2"><span><i style="background:#0E7C66"></i>Office</span><span><i style="background:#E7F3F0;border:1px solid #C9E4DC"></i>Home</span><span><i style="background:#F1F5F7;border:1px solid #CBD8DF"></i>Leave</span><span><i style="background:transparent;border:1px solid #CBD8DF"></i>Off</span></div>';
+    daytabs + '<div class="moblist">' + mob + '</div>' + legend;
+
+  // one week control only: the v2 bar above owns this view
+  const legacyWeek = document.getElementById('team-roster-week');
+  if (legacyWeek) legacyWeek.style.display = 'none';
 
   document.getElementById('wk-prev').onclick = () => { WEEK = addDays(WEEK,-7); renderRoster(people); };
   document.getElementById('wk-next').onclick = () => { WEEK = addDays(WEEK,7); renderRoster(people); };
