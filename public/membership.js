@@ -44,9 +44,11 @@ function rTeam(){
 
 document.getElementById('rg-mc').style.display='none';
 
+let DEL_ARMED=null,DEL_TIMER=null;
 window.deleteUser=async function(id,name){
   if(localStorage.getItem('nc_token')==='demo'){toast('info','Demo preview: nothing is deleted.');return;}
-  if(!confirm('Delete '+name+' permanently? This removes the account, its shifts, swap offers and notifications. The roster name stays and can be linked to a new account later.'))return;
+  if(DEL_ARMED!==id){DEL_ARMED=id;clearTimeout(DEL_TIMER);DEL_TIMER=setTimeout(()=>{DEL_ARMED=null;},8000);toast('info','Tap Delete again to remove '+name+' permanently. The roster name stays.');return;}
+  DEL_ARMED=null;clearTimeout(DEL_TIMER);
   try{await api('/users/'+id,{method:'DELETE'});await realReload();toast('success','Account deleted');}catch(e){toast('error',e.message);}
 };
 
