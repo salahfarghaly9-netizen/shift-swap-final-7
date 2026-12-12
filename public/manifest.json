@@ -16,52 +16,16 @@
   ],
   "icons": [
     {
-      "src": "/brand/systo-72.png",
-      "sizes": "72x72",
-      "type": "image/png",
+      "src": "/brand/systo-mark-teal.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
       "purpose": "any maskable"
     },
     {
-      "src": "/brand/systo-96.png",
-      "sizes": "96x96",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/brand/systo-128.png",
-      "sizes": "128x128",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/brand/systo-144.png",
-      "sizes": "144x144",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/brand/systo-152.png",
-      "sizes": "152x152",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/brand/systo-192.png",
+      "src": "/brand/1-systo-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/brand/systo-384.png",
-      "sizes": "384x384",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/brand/systo-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "shortcuts": [
@@ -72,7 +36,7 @@
       "url": "/?page=swaps",
       "icons": [
         {
-          "src": "/brand/systo-96.png",
+          "src": "/brand/1-systo-192.png",
           "sizes": "96x96"
         }
       ]
@@ -84,7 +48,7 @@
       "url": "/?page=brk",
       "icons": [
         {
-          "src": "/brand/systo-96.png",
+          "src": "/brand/1-systo-192.png",
           "sizes": "96x96"
         }
       ]
