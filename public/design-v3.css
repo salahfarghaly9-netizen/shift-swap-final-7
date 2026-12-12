@@ -7,8 +7,10 @@ body.v3{
   --v3-office:#2563EB; --v3-office-soft:#E8EFFD;
   --v3-home:#0E9F6E; --v3-home-soft:#E4F5EE;
   --v3-grey:#94A3A0; --v3-grey-soft:#EFF1EE;
-  --v3-annual:#B4690E; --v3-annual-soft:#FBF0DA;
-  --v3-sick:#B3352B; --v3-sick-soft:#FBEAE7;
+  --v3-annual:#B4690E; --v3-annual-soft:#FBF0DA;   /* AN - annual leave, planned */
+  --v3-em:#B3352B; --v3-em-soft:#FBEAE7;            /* EM - casual/emergency leave, unplanned (approved rose; reserved - no live status yet) */
+  --v3-sick:#8E2A22; --v3-sick-soft:#F5E4E1;        /* sick leave - kept apart from EM, darker tone of the same family */
+  --v3-neutral:#94A3A0; --v3-neutral-soft:#EFF1EE;  /* everything that is neither leave nor a place of work (e.g. training) */
   --v3-teal:var(--v3-action); --v3-teal-d:var(--v3-action-d); --v3-teal-soft:var(--v3-action-soft);
   --v3-blue:var(--v3-office); --v3-blue-soft:var(--v3-office-soft);
   --v3-red:var(--v3-sick); --v3-red-soft:var(--v3-sick-soft);
@@ -168,16 +170,19 @@ body.v3 .v3-day-btn.office .bar{background:var(--v3-office)}
 body.v3 .v3-day-btn.home .bar{background:var(--v3-home)}
 body.v3 .v3-day-btn.leave .bar{background:var(--v3-annual)}
 body.v3 .v3-day-btn.sick .bar{background:var(--v3-sick)}
+body.v3 .v3-day-btn.neutral .bar{background:var(--v3-neutral)}
 body.v3 .v3-day-btn.on{background:var(--v3-action);border-color:var(--v3-action)}
 body.v3 .v3-pill{background:var(--v3-home-soft);color:#0B7A55}
 body.v3 .v3-pill.office{background:var(--v3-office-soft);color:#1D4ED8}
 body.v3 .v3-pill.amber{background:var(--v3-annual-soft);color:#8A5A08}
-body.v3 .v3-pill.sick{background:var(--v3-sick-soft);color:#9B2C23}
+body.v3 .v3-pill.sick{background:var(--v3-sick-soft);color:#7A231C}
+body.v3 .v3-pill.neutral{background:var(--v3-neutral-soft);color:#5D6B68}
 body.v3 .v3-btn.primary{background:var(--v3-action);border-color:var(--v3-action)}
 body.v3 .v3-hero-card::before{background:var(--v3-home)}
 body.v3 .v3-hero-card.office::before{background:var(--v3-office)}
 body.v3 .v3-hero-card.leave::before{background:var(--v3-annual)}
 body.v3 .v3-hero-card.sick::before{background:var(--v3-sick)}
+body.v3 .v3-hero-card.neutral::before{background:var(--v3-neutral)}
 body.v3 .v3-tabs .v3-tab.on{color:var(--v3-action)}
 body.v3 .v3-sec a,body.v3 .v3-note a{color:var(--v3-action)}
 body.v3 .v3-sw-tag{color:var(--v3-action)}
