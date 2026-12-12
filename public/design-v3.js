@@ -279,7 +279,7 @@ function install(){
 const CREDIT = 'Designed and developed by Salah Farghaly';
 function creditStyle(el, extra) {
   el.className = 'systo-credit';
-  el.style.cssText = 'font-size:10.5px;letter-spacing:.2px;color:#8A9A95;text-align:center;padding:16px 8px 10px;line-height:1.5;' + (extra || '');
+  el.style.cssText = 'font-size:11px;letter-spacing:.2px;color:#66756F;text-align:center;padding:16px 8px 10px;line-height:1.5;' + (extra || '');
 }
 function ensureCredits() {
   const lc = document.querySelector('#ls .lc');
