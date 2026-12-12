@@ -1223,6 +1223,13 @@ body {
               </div>
             </div>
           </div>
+          <!-- Quote of the Day — dashboard only -->
+          <div class="card" style="margin-top:4px;background:linear-gradient(135deg,#EEF4FF,#DBEAFE);border-color:var(--brand-mid)">
+            <div class="ch" style="background:transparent;border-color:rgba(26,86,219,.15)">
+              <span class="ct" style="color:var(--brand)">💬 Quote of the Day</span>
+            </div>
+            <div style="padding:18px 22px" id="dash-quote-widget-mgr"></div>
+          </div>
         </div>
 
         <!-- APPROVALS -->
@@ -1985,11 +1992,7 @@ function boot(){
   document.getElementById('mtsw').style.display=ME.role==='manager'?'flex':'none';
   startClock();renderAll();
   // Render daily quote widget on dashboard
-  setTimeout(()=>{
-    const q = getDailyQuote();
-    const el = document.getElementById('dash-quote-widget');
-    if(el){el.innerHTML='<div style="font-size:15px;font-style:italic;color:var(--brand);line-height:1.6;margin-bottom:8px">\"'+q.text+'\"</div><div style="font-size:12px;font-weight:600;color:var(--brand)">— '+q.author+'</div>';}
-  }, 100);updateBdayBadge();
+  setTimeout(renderDashQuote, 100);updateBdayBadge();
   ME.role==='manager'?setMode('mgr'):setMode('emp');
 }
 
@@ -2914,6 +2917,16 @@ const ALL_QUOTES = [
 function getDailyQuote() {
   const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(),0,0)) / 86400000);
   return ALL_QUOTES[dayOfYear % ALL_QUOTES.length];
+}
+
+function renderDashQuote() {
+  const q = getDailyQuote();
+  const html = '<div style="font-size:15px;font-style:italic;color:var(--brand);line-height:1.6;margin-bottom:8px">"' + q.text + '"</div>'
+             + '<div style="font-size:12px;font-weight:600;color:var(--brand)">— ' + q.author + '</div>';
+  ['dash-quote-widget', 'dash-quote-widget-mgr'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  });
 }
 // ════════════════════════════════════════════════
 //  SWAP TRADE MARKET
