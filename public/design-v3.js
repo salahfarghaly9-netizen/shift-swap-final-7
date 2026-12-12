@@ -238,8 +238,7 @@ function install(){
   if (!ON()) return;
   document.body.classList.add('v3');
   const appVisible = () => { const ls = document.getElementById('ls'); const a = document.getElementById('app'); return !!a && a.style.display !== 'none' && (!ls || ls.style.display === 'none'); };
-  const bdayNav = document.querySelector('.ni[data-p="bday"]'); if (bdayNav) bdayNav.remove();
-  const bdayPage = document.getElementById('pg-bday'); if (bdayPage) bdayPage.remove();
+  orderNav();
   const syncTabs = () => {
     if (appVisible()) { if (!document.getElementById('v3-tabs')) tabs(); }
     else { const t = document.getElementById('v3-tabs'); if (t) t.remove(); }
@@ -262,6 +261,9 @@ function install(){
   setInterval(() => {
     fixTitle();
     syncTabs();
+    orderNav();
+    const curPg = (document.querySelector('.pg.on') || {}).id;
+    if (curPg === 'pg-bday') { const pg = document.getElementById('pg-bday'); if (pg && !pg.querySelector('#v3-bd')) renderBirthdays(); }
     const onSwap = (document.querySelector('.pg.on') || {}).id === 'pg-swaps';
     const host = document.getElementById('v3-swap');
     if (onSwap && (!host || !host.childNodes.length)) renderSwap();
@@ -273,6 +275,9 @@ function install(){
   try { renderMyWeek(); renderApprovals(); mark(); fixTitle(); } catch (e) {}
   document.addEventListener('click', () => setTimeout(mark, 60));
   try { ensureCredits(); setInterval(ensureCredits, 1500); } catch (e) {}
+  try { window.getBdayPage = renderBirthdays; } catch (e) {}
+  bdLoadMine().then(birthdayGreeting).catch(() => {});
+  setTimeout(() => { try { orderNav(); bdLoadMine().then(birthdayGreeting); } catch (e) {} }, 2500);
 }
 
 /* Credit line: Salah asked for it in every part of the system. */
@@ -304,6 +309,91 @@ function ensureCredits() {
     creditStyle(d, 'margin-top:10px;border-top:1px solid #EDEFEA;padding-bottom:22px;');
     p.appendChild(d);
   });
+}
+
+
+/* ---------- Dashboard first in Overview, and real birthdays ---------- */
+function orderNav(){
+  const ne = document.getElementById('ne'); if (!ne) return;
+  const dash = ne.querySelector('.ni[data-p="dash"]'), sh = ne.querySelector('.ni[data-p="shifts"]');
+  if (dash && sh && dash !== sh.previousElementSibling) ne.insertBefore(dash, sh);
+}
+
+const BD_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+let BD_TEAM = null, BD_MINE = null;
+function bdParse(iso){ if (!iso) return null; const m = Number(iso.slice(5,7)), d = Number(iso.slice(8,10)); return (m && d) ? {m:m, d:d} : null; }
+async function bdLoadMine(force){
+  if (BD_MINE !== null && !force) return BD_MINE;
+  try { const r = await api('/auth/me'); BD_MINE = (r && r.user && r.user.birthday) || ''; } catch (e) { BD_MINE = ''; }
+  return BD_MINE;
+}
+async function bdLoadTeam(force){
+  if (BD_TEAM && !force) return BD_TEAM;
+  try { const r = await api('/users/birthdays'); BD_TEAM = (r && r.birthdays) || []; } catch (e) { BD_TEAM = []; }
+  return BD_TEAM;
+}
+function bdCard(x, big){
+  const ini = String(x.name || '?').split(' ').map(function(w){ return w[0]; }).slice(0,2).join('');
+  return '<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #E3E7E2;border-radius:14px;background:#fff;margin-bottom:8px">' +
+    '<div style="width:36px;height:36px;border-radius:50%;background:#E4F0EC;color:#0B5E4F;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">' + ini + '</div>' +
+    '<div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">' + x.name + '</div><div style="font-size:12px;color:#7C8F8A">' + (x.department || '') + '</div></div>' +
+    (big ? '<span style="font-size:18px">\uD83C\uDF82</span>' : '<span style="font-size:12px;color:#7C8F8A">' + x.day + ' ' + BD_MONTHS[x.month-1].slice(0,3) + '</span>') + '</div>';
+}
+async function renderBirthdays(){
+  const page = document.getElementById('pg-bday'); if (!page) return;
+  const real = (typeof REAL === 'undefined') ? true : REAL;
+  if (!real) {
+    page.innerHTML = '<div class="v3-week-head"><div><h1>Birthdays</h1><div class="v3-sub" lang="ar" dir="rtl">\u0623\u0639\u064a\u0627\u062f \u0627\u0644\u0645\u064a\u0644\u0627\u062f</div></div></div>' +
+      '<div class="card" style="padding:16px"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Birthdays come from real accounts</div>' +
+      '<div style="font-size:13px;color:#4A5F5A">You are in the demo preview, so nobody has a saved birthday here. Sign in with a real account to add yours and to see the team\'s.</div></div>';
+    return;
+  }
+  const mine = await bdLoadMine(); const team = await bdLoadTeam(true);
+  const now = new Date(), m = now.getMonth() + 1, d = now.getDate();
+  const today = team.filter(function(x){ return x.month === m && x.day === d; });
+  const month = team.filter(function(x){ return x.month === m; }).sort(function(a,b){ return a.day - b.day; });
+  const mineMd = bdParse(mine);
+  page.innerHTML =
+    '<div class="v3-week-head"><div><h1>Birthdays</h1><div class="v3-sub" lang="ar" dir="rtl">\u0623\u0639\u064a\u0627\u062f \u0627\u0644\u0645\u064a\u0644\u0627\u062f</div></div></div>' +
+    '<div class="v3-sec"><h4>Your birthday</h4></div>' +
+    '<div class="card" style="padding:14px;margin-bottom:10px">' +
+      '<div style="font-size:13px;color:#4A5F5A;margin-bottom:10px">' + (mineMd ? 'Saved: ' + mineMd.d + ' ' + BD_MONTHS[mineMd.m-1] + '. Your colleagues see the day and month only.' : 'Add your date of birth and you will get a greeting on the day.') + '</div>' +
+      '<input type="date" id="v3-bd" value="' + (mine || '') + '" style="width:100%;padding:10px 12px;border:1px solid #E3E7E2;border-radius:10px;font:inherit;margin-bottom:10px;box-sizing:border-box">' +
+      '<button class="v3-btn primary" id="v3-bd-save" style="width:100%">Save my birthday</button>' +
+    '</div>' +
+    '<div class="v3-sec"><h4>Today</h4></div>' +
+    (today.length ? today.map(function(x){ return bdCard(x, true); }).join('') : '<div style="font-size:13px;color:#7C8F8A;padding:4px 2px 14px">No birthdays today.</div>') +
+    '<div class="v3-sec"><h4>' + BD_MONTHS[m-1] + '</h4></div>' +
+    (month.length ? month.map(function(x){ return bdCard(x, false); }).join('') : '<div style="font-size:13px;color:#7C8F8A;padding:4px 2px 14px">No birthdays this month yet.</div>') +
+    '<div style="font-size:11px;color:#7C8F8A;padding:14px 2px">Only the day and month are shared with the team. The year is never shown.</div>';
+  const btn = document.getElementById('v3-bd-save');
+  if (btn) btn.onclick = async function(){
+    const v = document.getElementById('v3-bd').value;
+    btn.disabled = true; btn.textContent = 'Saving...';
+    try {
+      await api('/users/me/birthday', { method:'PATCH', body: JSON.stringify({ birthday: v }) });
+      BD_MINE = v; BD_TEAM = null;
+      if (typeof toast === 'function') toast('success', 'Birthday saved');
+      await renderBirthdays();
+    } catch (e) {
+      if (typeof toast === 'function') toast('error', e.message || 'Could not save');
+      btn.disabled = false; btn.textContent = 'Save my birthday';
+    }
+  };
+}
+function birthdayGreeting(){
+  if (!BD_MINE) return;
+  const md = bdParse(BD_MINE); if (!md) return;
+  const n = new Date(); if (md.m !== n.getMonth() + 1 || md.d !== n.getDate()) return;
+  const key = 'systo_bday_' + n.getFullYear() + '-' + (n.getMonth() + 1) + '-' + n.getDate();
+  if (localStorage.getItem(key)) return;
+  if (document.getElementById('v3-bday-banner')) return;
+  const first = ((typeof ME !== 'undefined' && ME && ME.name) || '').split(' ')[0];
+  const b = document.createElement('div'); b.id = 'v3-bday-banner';
+  b.style.cssText = 'position:fixed;left:12px;right:12px;top:12px;z-index:9999;background:#0B5E4F;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px rgba(11,94,79,.28);font:14px/1.4 system-ui,sans-serif';
+  b.innerHTML = '<span style="font-size:20px">\uD83C\uDF82</span><div style="flex:1">Happy birthday' + (first ? ', ' + first : '') + '! It is your birthday today.</div><button style="background:none;border:0;color:#fff;font-size:20px;line-height:1;cursor:pointer" aria-label="Close">\u00d7</button>';
+  b.querySelector('button').onclick = function(){ localStorage.setItem(key, '1'); b.remove(); };
+  document.body.appendChild(b);
 }
 
 if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(install, 400);
