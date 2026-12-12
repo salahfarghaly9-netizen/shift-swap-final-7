@@ -299,7 +299,7 @@
       '<option value="apps_script">Google Apps Script (sends as the Gmail account)</option>' +
       '</select></label>' +
       '<label class="x-muted" style="display:block;margin-top:8px">API key <input class="x-inp" id="x-mail-key" type="password" placeholder="Leave empty to keep the saved key" style="width:100%;margin-top:6px"></label>' +
-      '<label class="x-muted" style="display:block;margin-top:8px">Send from <input class="x-inp" id="x-mail-from" placeholder="nc.shiftswap@gmail.com" style="width:100%;margin-top:6px"></label>' +
+      '<label class="x-muted" data-from-row style="display:block;margin-top:8px">Fallback address <input class="x-inp" id="x-mail-from" placeholder="nc.shiftswap@gmail.com" style="width:100%;margin-top:6px"></label>' +
       '<div class="x-row" style="margin-top:12px"><button class="x-btn" data-act="save">Save service</button>' +
       '<button class="x-btn ghost" data-act="test">Send a test to me</button></div>' +
       '<p class="x-muted" data-msg></p></section>');
@@ -331,9 +331,13 @@
       var d = await api('/extras/mail/status');
       var state = card.querySelector('[data-state]'), note = card.querySelector('[data-note]');
       var names = { brevo: 'Brevo', resend: 'Resend', apps_script: 'Google Apps Script', smtp: 'SMTP account' };
+      var fromRow = card.querySelector('[data-from-row]');
+      var relay = d.senderMode === 'relay';
       state.textContent = (names[d.provider] || d.provider) + (d.ready === false ? ' · not ready' : d.ready ? ' · ready' : ' · off');
+      if (fromRow) fromRow.style.display = relay ? 'none' : '';
       if (d.provider === 'smtp') note.textContent = 'No sending service is set, and the hosting server cannot reach SMTP, so nothing is sent. Pick Brevo or Resend below and paste the key they give you.';
       else if (d.ready === false) note.textContent = 'The service is chosen but its key is missing, so nothing is sent yet.';
+      else if (relay) note.textContent = 'Sending through the Shift Swap relay, which sets the From address itself (the dedicated Shift Swap address). No address here is used for that, so nothing below changes what a recipient sees.';
       else note.textContent = 'Sending as ' + d.from + ' through ' + (names[d.provider] || d.provider) + '. Alerts go to each person who has email notifications on.';
       var sel = card.querySelector('#x-mail-provider'); if (sel && d.provider !== 'smtp') sel.value = d.provider;
       var from = card.querySelector('#x-mail-from'); if (from && !from.value) from.value = d.from || '';
