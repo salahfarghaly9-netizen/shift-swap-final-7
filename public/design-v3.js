@@ -34,7 +34,8 @@ function byDay(){
   return map;
 }
 const isLeave = s => ['AnnualLeave','SickLeave','Training'].includes(s.t);
-const cls = s => !s ? 'off' : isLeave(s) ? (s.t === 'AnnualLeave' ? 'leave' : 'sick') : (s.workMode === 'Office' ? 'office' : 'home');
+const leaveCls = s => s.t === 'AnnualLeave' ? 'leave' : s.t === 'SickLeave' ? 'sick' : 'neutral';
+const cls = s => !s ? 'off' : isLeave(s) ? leaveCls(s) : (s.workMode === 'Office' ? 'office' : 'home');
 const hoursOf = s => {
   const [sh, sm] = String(s.s).split(':').map(Number), [eh, em] = String(s.e).split(':').map(Number);
   let m = (eh * 60 + em) - (sh * 60 + sm); if (m <= 0) m += 1440; return Math.round(m / 60 * 10) / 10;
@@ -64,9 +65,9 @@ function renderMyWeek(){
     const s = sel[0];
     const canOffer = s.st === 'Confirmed' && !isLeave(s);
     const leave = isLeave(s);
-    const pillCls = leave ? (s.t === 'AnnualLeave' ? 'amber' : 'sick') : (s.workMode === 'Office' ? 'office' : '');
+    const pillCls = leave ? (s.t === 'AnnualLeave' ? 'amber' : s.t === 'SickLeave' ? 'sick' : 'neutral') : (s.workMode === 'Office' ? 'office' : '');
     const pillTxt = leave ? typeName(s) : (s.workMode === 'Office' ? 'Office' : s.workMode === 'Home' ? 'Home' : 'Location not set');
-    const heroCls = leave ? (s.t === 'AnnualLeave' ? 'leave' : 'sick') : (s.workMode === 'Office' ? 'office' : '');
+    const heroCls = leave ? leaveCls(s) : (s.workMode === 'Office' ? 'office' : '');
     hero = '<div class="v3-hero-card ' + heroCls + '"><div class="hd"><span class="date">' + DAYS[selDate.getDay()].charAt(0) + DAYS[selDate.getDay()].slice(1).toLowerCase() + ' ' + selDate.getDate() + ' ' + MONTHS[selDate.getMonth()] + '</span>' +
       '<span class="v3-pill ' + pillCls + '">' + pillTxt + '</span></div>' +
       '<div class="v3-big">' + s.s + '<span class="arrow">\u2192</span>' + s.e + '</div>' +
@@ -94,7 +95,7 @@ function renderMyWeek(){
   host.innerHTML =
     '<div class="v3-week-head"><div><h1>My week</h1><div class="v3-sub">\u0623\u0633\u0628\u0648\u0639\u064a \u00b7 ' + total + ' shift' + (total === 1 ? '' : 's') + ' \u00b7 ' + hours + ' h</div></div></div>' +
     '<div class="v3-strip">' + strip + '</div>' +
-    '<div class="v3-legend"><span><i style="background:var(--v3-blue)"></i>Office</span><span><i style="background:var(--v3-teal)"></i>Home</span><span><i style="background:var(--v3-grey)"></i>Off</span></div>' +
+    '<div class="v3-legend"><span><i style="background:var(--v3-blue)"></i>Office</span><span><i style="background:var(--v3-teal)"></i>Home</span><span><i style="background:var(--v3-grey)"></i>Off</span><span><i style="background:var(--v3-annual)"></i>Annual</span><span><i style="background:var(--v3-sick)"></i>Sick</span></div>' +
     hero +
     '<div class="v3-sec"><h4>Rest of the week</h4><a href="#" data-goswap="1">Swap board \u2192</a></div>' +
     '<div class="v3-rows">' + rest + '</div>';
