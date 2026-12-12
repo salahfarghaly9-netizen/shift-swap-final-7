@@ -264,7 +264,10 @@ function install(){
     orderNav();
     const curPg = (document.querySelector('.pg.on') || {}).id;
     if (curPg === 'pg-bday') { const pg = document.getElementById('pg-bday'); if (pg && !pg.querySelector('#v3-bd')) renderBirthdays(); }
-    if (curPg === 'pg-dash') { const dc = document.getElementById('v3-dash-chips'); if (!dc) renderDashChips(); }
+    if (curPg === 'pg-dash') {
+      const dc = document.getElementById('v3-dash-chips'); if (!dc) renderDashChips();
+      showEmployeeQuote();
+    }
     const onSwap = (document.querySelector('.pg.on') || {}).id === 'pg-swaps';
     const host = document.getElementById('v3-swap');
     if (onSwap && (!host || !host.childNodes.length)) renderSwap();
@@ -399,6 +402,22 @@ function birthdayGreeting(){
 
 
 /* ---------- Dashboard: real numbers at a glance ---------- */
+function showEmployeeQuote(){
+  const dashboard = document.getElementById('pg-dash');
+  const source = document.getElementById('dash-quote-widget-mgr');
+  if (!dashboard || !source || !source.textContent.trim()) return;
+  let target = document.getElementById('dash-quote-widget-emp');
+  if (!target) {
+    const card = source.closest('.card');
+    if (!card) return;
+    const copy = card.cloneNode(true);
+    target = copy.querySelector('#dash-quote-widget-mgr');
+    target.id = 'dash-quote-widget-emp';
+    dashboard.appendChild(copy);
+  }
+  if (target.textContent !== source.textContent) target.replaceChildren(...Array.from(source.childNodes, node => node.cloneNode(true)));
+}
+
 async function renderDashChips(){
   const pg = document.getElementById('pg-dash'); if (!pg) return;
   let host = document.getElementById('v3-dash-chips');
