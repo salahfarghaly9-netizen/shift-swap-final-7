@@ -14,10 +14,17 @@ router.get('/birthdays', async (req, res) => {
   try {
     const users = await User.find({ membership:'approved', isActive:true, birthday:{ $nin:['', null] } })
       .select('name department birthday').sort({ name:1 }).limit(300);
-    res.json({ success:true, count:users.length, birthdays:users.map(u=>({
+    const list = users.map(u=>({
       id:u._id, name:u.name, department:u.department,
       month:Number(String(u.birthday).slice(5,7)), day:Number(String(u.birthday).slice(8,10))
-    })) });
+    }));
+    // Always include the person asking, even if their own membership is still pending.
+    const mine = String(req.user.birthday || '');
+    if (mine && !list.some(x=>String(x.id)===String(req.user._id))) {
+      list.push({ id:req.user._id, name:req.user.name, department:req.user.department,
+        month:Number(mine.slice(5,7)), day:Number(mine.slice(8,10)) });
+    }
+    res.json({ success:true, count:list.length, birthdays:list });
   } catch(err) { res.status(500).json({success:false,message:err.message}); }
 });
 // A person sets their own birthday. Empty string clears it.
