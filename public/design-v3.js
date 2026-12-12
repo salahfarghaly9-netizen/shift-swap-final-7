@@ -341,7 +341,7 @@ function bdCard(x, big){
 }
 async function renderBirthdays(){
   const page = document.getElementById('pg-bday'); if (!page) return;
-  const real = (typeof REAL === 'undefined') ? true : REAL;
+  const real = !((document.getElementById('dpDemo') || {}).style || {}).display || document.getElementById('dpDemo').style.display === 'none';
   if (!real) {
     page.innerHTML = '<div class="v3-week-head"><div><h1>Birthdays</h1><div class="v3-sub" lang="ar" dir="rtl">\u0623\u0639\u064a\u0627\u062f \u0627\u0644\u0645\u064a\u0644\u0627\u062f</div></div></div>' +
       '<div class="card" style="padding:16px"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Birthdays come from real accounts</div>' +
@@ -376,7 +376,7 @@ async function renderBirthdays(){
       if (typeof toast === 'function') toast('success', 'Birthday saved');
       await renderBirthdays();
     } catch (e) {
-      if (typeof toast === 'function') toast('error', e.message || 'Could not save');
+      if (typeof toast === 'function') toast('error', /authoris|unauthor|401|token/i.test(e.message || '') ? 'Sign in with a real account to save your birthday.' : (e.message || 'Could not save'));
       btn.disabled = false; btn.textContent = 'Save my birthday';
     }
   };
