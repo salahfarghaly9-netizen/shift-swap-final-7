@@ -205,7 +205,20 @@ async function renderSwap(){
   host.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { if (typeof cancelMarket === 'function') cancelMarket(b.dataset.remove); });
 }
 
+function drawerMirror(){
+  if (document.getElementById('v3-sbquick')) return;
+  const nav = document.querySelector('#sb .nav');
+  if (!nav) return;
+  const box = document.createElement('div');
+  box.id = 'v3-sbquick';
+  box.innerHTML = '<span class="nl">Menu</span>' + [
+    ['shifts','My week','\u{1F4C5}'], ['teamroster','Team','\u{1F465}'], ['swaps','Swap','\u21C4'], ['approvals','Approvals','\u2713']
+  ].map(function(x){ return '<button class="ni" data-p="'+x[0]+'"><span class="nic">'+x[2]+'</span> '+x[1]+'</button>'; }).join('');
+  nav.insertBefore(box, nav.firstChild);
+  box.querySelectorAll('button[data-p]').forEach(function(b){ b.onclick = function(){ if (typeof go === 'function') go(b.dataset.p); }; });
+}
 function tabs(){
+  drawerMirror();
   if (document.getElementById('v3-tabs')) return;
   const nav = document.createElement('nav');
   nav.className = 'v3-tabs'; nav.id = 'v3-tabs';
@@ -439,4 +452,39 @@ if (dailyQuoteSource) {
 
 if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(install, 400);
 else window.addEventListener('load', () => setTimeout(install, 400));
+})();
+
+/* Home screen is the Dashboard, and the bottom tabs are mirrored in the left drawer. */
+(function(){
+  function drawerMirror(){
+    if (document.getElementById('v3-sbquick')) return;
+    var nav = document.querySelector('#sb .nav');
+    if (!nav) return;
+    var box = document.createElement('div');
+    box.id = 'v3-sbquick';
+    box.innerHTML = '<span class="nl">Menu</span>' + [
+      ['shifts', 'My week', '\u{1F4C5}'],
+      ['teamroster', 'Team', '\u{1F465}'],
+      ['swaps', 'Swap', '\u21C4'],
+      ['approvals', 'Approvals', '\u2713']
+    ].map(function(x){ return '<button class="ni" data-p="' + x[0] + '"><span class="nic">' + x[2] + '</span> ' + x[1] + '</button>'; }).join('');
+    nav.insertBefore(box, nav.firstChild);
+    box.querySelectorAll('button[data-p]').forEach(function(b){
+      b.onclick = function(){ if (typeof go === 'function') go(b.dataset.p); };
+    });
+  }
+  function boot(){
+    drawerMirror();
+    setTimeout(drawerMirror, 600);
+    setTimeout(drawerMirror, 1800);
+  }
+  if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(boot, 200);
+  else document.addEventListener('DOMContentLoaded', function(){ setTimeout(boot, 200); });
+  if (typeof window.setMode === 'function') {
+    var base = window.setMode;
+    window.setMode = function(m){
+      base(m);
+      try { if (typeof go === 'function') go(m === 'mgr' ? 'mgrdash' : 'dash'); } catch(e){}
+    };
+  }
 })();
