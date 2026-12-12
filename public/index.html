@@ -1518,13 +1518,9 @@ body {
             <div id="qt-browse">
               <!-- Filter bar -->
               <div class="flt" style="margin-bottom:14px">
-                <button class="chip on" onclick="qFilter('all',this)">All</button>
-                <button class="chip" onclick="qFilter('motivation',this)">💪 Motivation</button>
-                <button class="chip" onclick="qFilter('healthcare',this)">🏥 Healthcare</button>
-                <button class="chip" onclick="qFilter('teamwork',this)">🤝 Teamwork</button>
-                <button class="chip" onclick="qFilter('positivity',this)">☀️ Positivity</button>
-                <button class="chip" onclick="qFilter('resilience',this)">🔥 Resilience</button>
-                <button class="chip" onclick="qFilter('kindness',this)">💛 Kindness</button>
+                <span id="q-chips" style="display:contents">
+                  <button class="chip on" onclick="qFilter('all',this)">All</button>
+                </span>
                 <div class="searchw" style="margin-left:auto">
                   🔍 <input placeholder="Search quotes..." id="q-search" oninput="renderBrowse()">
                 </div>
@@ -3050,7 +3046,16 @@ function shareQuote(id) {
     .catch(() => toast('info','📋 Copy: '+q.text.slice(0,40)+'...'));
 }
 
+function renderQuoteChips() {
+  const box = document.getElementById('q-chips');
+  if (!box) return;
+  const cats = [...new Set(ALL_QUOTES.map(x => x.category))];
+  box.innerHTML = `<button class="chip ${qFilterCat==='all'?'on':''}" onclick="qFilter('all',this)">All</button>` +
+    cats.map(c => `<button class="chip ${qFilterCat===c?'on':''}" onclick="qFilter('${c}',this)">${CAT_ICONS[c]||'💬'} ${c[0].toUpperCase()+c.slice(1)}</button>`).join('');
+}
+
 function renderBrowse() {
+  renderQuoteChips();
   const q   = (document.getElementById('q-search')?.value||'').toLowerCase();
   let list  = ALL_QUOTES;
   if (qFilterCat !== 'all') list = list.filter(x => x.category === qFilterCat);
