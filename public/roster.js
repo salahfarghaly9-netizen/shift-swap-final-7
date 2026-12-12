@@ -174,8 +174,10 @@ async function rejectMember(id){if(!confirm('Reject this registration?'))return;
   setTimeout(build, 1500);
 })();
 
+let CANCEL_ARMED=null,CANCEL_TIMER=null;
 window.cancelMarket=async function(id){
   if(localStorage.getItem('nc_token')==='demo'){toast('info','Demo preview: nothing is removed.');return;}
-  if(!confirm('Remove this offer from the swap market? If it is matched, both offers close and both people are told.'))return;
+  if(CANCEL_ARMED!==id){CANCEL_ARMED=id;clearTimeout(CANCEL_TIMER);CANCEL_TIMER=setTimeout(()=>{CANCEL_ARMED=null;},8000);toast('info','Tap Remove again to take this offer off the market.');return;}
+  CANCEL_ARMED=null;clearTimeout(CANCEL_TIMER);
   try{await api('/market/'+id,{method:'DELETE'});await loadMarket();toast('success','Offer removed from the market');}catch(e){toast('error',e.message);}
 };
