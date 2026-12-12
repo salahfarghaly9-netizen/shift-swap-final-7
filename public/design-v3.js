@@ -48,7 +48,7 @@ function renderMyWeek(){
   const hours = Object.values(map).reduce((n, a) => n + a.reduce((m, s) => m + hoursOf(s), 0), 0);
   if (!SEL) {
     const t = iso(new Date());
-    SEL = days.some(d => iso(d) === t) ? t : (days.map(iso).find(k => map[k]) || iso(days[0]));
+    SEL = (map[t] && map[t].length) ? t : (days.map(iso).find(k => map[k] && map[k].length) || t);
   }
   const strip = days.map(d => {
     const k = iso(d), list = map[k] || [];
@@ -169,7 +169,13 @@ function install(){
   const wrap = fn => function () { const r = fn.apply(this, arguments); try { renderMyWeek(); renderApprovals(); mark(); } catch (e) {} return r; };
   if (typeof renderAll === 'function') { const b = renderAll; window.renderAll = wrap(b); }
   const bAppr = window.rAppr; if (bAppr) window.rAppr = wrap(bAppr);
-  try { renderMyWeek(); renderApprovals(); mark(); } catch (e) {}
+  const fixTitle = () => {
+    const cur = (document.querySelector('.pg.on') || {}).id;
+    const pt = document.getElementById('pgt');
+    if (pt && cur === 'pg-shifts' && pt.textContent.trim() === 'My schedule') pt.textContent = 'My week';
+  };
+  setInterval(fixTitle, 1500);
+  try { renderMyWeek(); renderApprovals(); mark(); fixTitle(); } catch (e) {}
   document.addEventListener('click', () => setTimeout(mark, 60));
 }
 
