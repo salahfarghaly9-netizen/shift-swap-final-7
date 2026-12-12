@@ -236,7 +236,7 @@ function mark(){
 function install(){
   if (!ON()) return;
   document.body.classList.add('v3');
-  const appVisible = () => { const a = document.getElementById('app'); return !!a && a.style.display !== 'none'; };
+  const appVisible = () => { const ls = document.getElementById('ls'); const a = document.getElementById('app'); return !!a && a.style.display !== 'none' && (!ls || ls.style.display === 'none'); };
   const bdayNav = document.querySelector('.ni[data-p="bday"]'); if (bdayNav) bdayNav.remove();
   const bdayPage = document.getElementById('pg-bday'); if (bdayPage) bdayPage.remove();
   const syncTabs = () => {
