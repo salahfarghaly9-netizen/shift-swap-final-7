@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),{MongoMemoryReplSet}=require('mongodb-memory-server'),mongoose=require('mongoose'),request=require('supertest'),jwt=require('jsonwebtoken');
+(async()=>{const db=await MongoMemoryReplSet.create({replSet:{count:1}});process.env.MONGODB_URI=db.getUri();process.env.JWT_SECRET=require('crypto').randomBytes(32).toString('hex');process.env.NODE_ENV='test';const app=require('../server/index');await mongoose.connection.asPromise();const User=require('../server/models/User');const users=await User.create(['Manager Demo','Employee Test'].map((name,i)=>({name,email:`leave${i}@example.test`,password:require('crypto').randomBytes(20).toString('hex'),department:'Test',membership:'approved',role:i?'employee':'manager'})));const auth=i=>({Authorization:'Bearer '+jwt.sign({id:users[i]._id},process.env.JWT_SECRET)}),r=request(app);
+const entries=[{date:'2028-02-01',startTime:'00:00',endTime:'00:00',type:'AnnualLeave',workMode:'Unspecified',leaveKind:'Annual'},{date:'2028-02-02',startTime:'00:00',endTime:'00:00',type:'AnnualLeave',workMode:'Unspecified',leaveKind:'Casual'},{date:'2028-02-03',startTime:'00:00',endTime:'00:00',type:'SickLeave',workMode:'Unspecified',leaveKind:'Sick'},{date:'2028-02-04',startTime:'08:00',endTime:'16:00',type:'Morning',workMode:'Unspecified'}];
+const data={source:'Fictional test',people:[{hrCode:'FAKE-LK1',name:'Fictional Leave Employee',entries}]};
+assert.equal((await r.post('/api/team-roster/stage').set(auth(1)).send(data)).status,403);
+assert.equal((await r.post('/api/team-roster/stage').set(auth(0)).send(data)).status,200);
+const bad=JSON.parse(JSON.stringify(data));bad.people[0].hrCode='FAKE-LK2';bad.people[0].entries[0].leaveKind='Emergency';assert.equal((await r.post('/api/team-roster/stage').set(auth(0)).send(bad)).status,400);
+const shared=(await r.get('/api/team-roster').set(auth(1))).body.people[0].entries;
+assert.equal(shared.find(e=>e.date==='2028-02-01').leaveKind,'Annual');
+assert.equal(shared.find(e=>e.date==='2028-02-02').leaveKind,'Casual');
+assert.equal(shared.find(e=>e.date==='2028-02-03').leaveKind,'Sick');
+assert.equal(shared.find(e=>e.date==='2028-02-04').workMode,'Unspecified');
+console.log('PASS: leave code kept through staging and shared as recorded; unknown code rejected; work location untouched.');
+await mongoose.disconnect();await db.stop();})().catch(e=>{console.error(e);process.exit(1)});
