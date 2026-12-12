@@ -480,6 +480,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   }
   if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(boot, 200);
   else document.addEventListener('DOMContentLoaded', function(){ setTimeout(boot, 200); });
+  try { if (typeof TITLES === 'object' && TITLES) { TITLES.teamroster = 'Team schedule'; } } catch(e){}
   if (typeof window.setMode === 'function') {
     var base = window.setMode;
     window.setMode = function(m){
