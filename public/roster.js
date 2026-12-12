@@ -126,26 +126,8 @@ async function rejectMember(id){if(!confirm('Reject this registration?'))return;
 {const script=document.createElement('script');script.src='/membership.js';document.body.appendChild(script);}
 
 
-// ICD-10 lookup entry point in the sidebar (page lives at /icd10.html).
-(function () {
-  function addIcdLink() {
-    for (const id of ['ne','nm']) {
-      const host = document.getElementById(id);
-      if (!host || host.querySelector('.icd10-nav-btn')) continue;
-      const b = document.createElement('button');
-      b.className = 'ni icd10-nav-btn';
-      b.dataset.p = 'icd10';
-      b.innerHTML = '<span class="nic">🩺</span> ICD-10 Lookup';
-      b.onclick = function () { location.href = '/icd10.html'; };
-      host.appendChild(b);
-    }
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addIcdLink);
-  else addIcdLink();
-  setTimeout(addIcdLink, 1200);
-})();
-
-
+// ICD-10 lookup entry removed at Salah's request (17:28 voice note): the page still exists at
+// /icd10.html for anyone with a direct link, but it is no longer offered in the sidebar.
 
 /* Forgot password: the link is live, but email sending is not available from
    this host yet, so the panel says so instead of promising an inbox message. */
