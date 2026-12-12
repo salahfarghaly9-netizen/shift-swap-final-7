@@ -76,15 +76,31 @@ small,.muted{font-size:var(--fs-xs);color:var(--ink-3)}
 .grid2 .gn small{display:block;font-weight:400;color:var(--ink-3)}
 .grid2 .gc{border-bottom:1px solid var(--line);border-left:1px solid var(--line);padding:5px;min-height:46px}
 .grid2 .gc.today{background:#FAFDFC}
+/* Team schedule status chips use the approved status palette: blue office, green home,
+   amber annual leave, rose casual/emergency leave (reserved, only when the record carries the code),
+   dark red sick, neutral for an unrecorded work location and training, outlined day off. */
 .chip2{display:block;border-radius:6px;padding:4px 6px;font-size:11.5px;line-height:1.35;margin-bottom:3px;border:1px solid transparent}
-.chip2.office{background:var(--accent);color:#fff}
-.chip2.home{background:var(--accent-soft);color:var(--accent-dark);border-color:#C9E4DC}
-.chip2.leave{background:#F1F5F7;color:var(--ink-3);border-color:var(--line-2)}
-.chip2.off{background:transparent;color:var(--ink-3)}
+.chip2.office{background:var(--v3-office,#2563EB);color:#fff}
+.chip2.home{background:var(--v3-home-soft,#E4F5EE);color:#0B6B4B;border-color:#BFE7D6}
+.chip2.unset{background:var(--v3-grey-soft,#EFF1EE);color:#5D6E69;border-color:#D3DAD7;border-style:dashed}
+.chip2.annual{background:var(--v3-annual-soft,#FBF0DA);color:#8A5A08;border-color:#EBD4A6}
+.chip2.em{background:var(--v3-em-soft,#FBEAE7);color:#8E2418;border-color:#EFC9C3}
+.chip2.sick{background:var(--v3-sick-soft,#F5E4E1);color:#7A231C;border-color:#E7C9C4}
+.chip2.neutral{background:var(--v3-neutral-soft,#EFF1EE);color:#4A5F5A;border-color:#DDE3DF}
+.chip2.leave{background:var(--v3-grey-soft,#EFF1EE);color:#5D6E69;border-color:#D3DAD7}
+.chip2.off{background:transparent;color:#7C8F8A;border-color:#CBD8DF;border-style:dashed}
 .chip2 b{font-weight:650}
 .legend2{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0 0;font-size:var(--fs-xs);color:var(--ink-3)}
 .legend2 span{display:inline-flex;align-items:center;gap:6px}
-.legend2 i{width:12px;height:12px;border-radius:4px;display:inline-block}
+.legend2 i{width:12px;height:12px;border-radius:4px;display:inline-block;border:1px solid transparent}
+.legend2 i.lg-office{background:var(--v3-office,#2563EB)}
+.legend2 i.lg-home{background:var(--v3-home-soft,#E4F5EE);border-color:#BFE7D6}
+.legend2 i.lg-unset{background:var(--v3-grey-soft,#EFF1EE);border-color:#C9D2CE;border-style:dashed}
+.legend2 i.lg-annual{background:var(--v3-annual,#B4690E)}
+.legend2 i.lg-em{background:var(--v3-em,#B3352B)}
+.legend2 i.lg-sick{background:var(--v3-sick,#8E2A22)}
+.legend2 i.lg-neutral{background:var(--v3-grey,#94A3A0)}
+.legend2 i.lg-off{background:transparent;border-color:#CBD8DF;border-style:dashed}
 /* mobile: one day at a time */
 .daytabs{display:none;gap:6px;overflow-x:auto;padding:2px 0 10px}
 .daytabs button{flex:0 0 auto;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:var(--fs-xs);font-weight:600}
@@ -94,6 +110,7 @@ small,.muted{font-size:var(--fs-xs);color:var(--ink-3)}
   .moblist .mrow{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;margin-bottom:8px}
   .moblist .mrow h5{margin:0 0 4px;font-size:var(--fs-sm)}
   .moblist .mrow .chip2{margin:2px 0 0}
+  .legend2{gap:8px 12px;font-size:11px}
   .daytabs{display:flex}
 }
 
