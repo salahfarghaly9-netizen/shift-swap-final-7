@@ -289,6 +289,9 @@ async function providerInfo() {
     source: cfg.source,
     from: cfg.from || fromAddress(),
     fromName: cfg.fromName || fromName(),
+    /* The Apps Script relay decides the From address itself, so any address
+       saved here is only a fallback and is not what a recipient sees. */
+    senderMode: cfg.name === 'apps_script' ? 'relay' : 'address',
     ready
   };
 }
