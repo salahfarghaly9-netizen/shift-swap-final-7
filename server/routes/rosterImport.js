@@ -33,7 +33,7 @@ async function validate(rows,session){
 router.get('/mappings',async(req,res,next)=>{try{res.json({success:true,mappings:await Mapping.find().select('officer email reviewedBy updatedAt').lean()});}catch(e){next(e);}});
 router.delete('/mappings/:id',async(req,res,next)=>{try{await Mapping.deleteOne({_id:req.params.id});res.json({success:true});}catch(e){next(e);}});
 router.get('/audit',async(req,res,next)=>{try{res.json({success:true,events:await Audit.find().populate('actor','name').sort({createdAt:-1}).limit(100).lean()});}catch(e){next(e);}});
-router.get('/history',async(req,res,next)=>{try{res.json({success:true,batches:await RosterImport.find({committedAt:{$ne:null}}).select('manager sheet committedAt undoneAt undoneBy snapshot').populate('manager','name').populate('undoneBy','name').sort({committedAt:-1}).limit(50).lean()});}catch(e){next(e);}});
+router.get('/history',async(req,res,next)=>{try{const batches=await RosterImport.find({committedAt:{$ne:null}}).select('manager sheet committedAt undoneAt undoneBy snapshot existingTeamWeek teamSnapshot').populate('manager','name').populate('undoneBy','name').sort({committedAt:-1}).limit(50).lean();res.json({success:true,batches:batches.map(({teamSnapshot,...batch})=>({...batch,teamEntryCount:(teamSnapshot||[]).reduce((n,g)=>n+g.entries.length,0)}))});}catch(e){next(e);}});
 router.get('/template',async(req,res,next)=>{try{
  const wb=new ExcelJS.Workbook();const a=wb.addWorksheet('Shifts');a.addRow(['Email','Date','Start','End','Type','Department']);a.addRow(['employee@example.com','2026-12-01','08:00','16:00','Morning','Example team']);
  const b=wb.addWorksheet('Roster');b.addRow(['Email','Name','2026-12-01','2026-12-02','2026-12-03']);b.addRow(['employee@example.com','Example employee','08:00-16:00','OFF','16:00-00:00']);
@@ -41,16 +41,48 @@ router.get('/template',async(req,res,next)=>{try{
  wb.worksheets.forEach(s=>{s.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};s.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0F766E'}};s.columns.forEach(x=>x.width=s===c?105:25);});
  res.set('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');res.set('Content-Disposition','attachment; filename="team-roster-template.xlsx"');res.send(Buffer.from(await wb.xlsx.writeBuffer()));
  }catch(e){next(e);}});
+function weekEnd(start){const d=new Date(start+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+6);return d.toISOString().slice(0,10);}
+function rosterName(raw){return String(raw).trim().toLowerCase().replace(/\s+/g,' ');}
+async function checkExistingTeamWeek(people,start,session){
+ if(!people.length)throw Error('No roster rows found.');
+ const end=weekEnd(start), used=new Set(), checked=[];
+ for(const person of people){
+  if(!person.hrCode||used.has(person.hrCode))throw Error('Each roster row needs a unique existing HR code.');
+  used.add(person.hrCode);
+  const existing=await Person.findOne({hrCode:person.hrCode}).session(session||null);
+  if(!existing||existing.linkedUser||rosterName(existing.name)!==rosterName(person.name))throw Error('Roster identity changed, is linked, or does not match. Review the file.');
+  if(existing.entries.some(e=>e.date>=start&&e.date<=end))throw Error('A selected person already has entries this week. No overwrite performed.');
+  const entries=person.entries||[];
+  if(!entries.length)throw Error('A selected roster row has no entries.');
+  if(entries.some(e=>e.date<start||e.date>end))throw Error('Entries must all be within the selected week.');
+  const keys=new Set(entries.map(e=>[e.date,e.startTime,e.endTime,e.type].join('|')));
+  if(keys.size!==entries.length)throw Error('Duplicate entries in the workbook.');
+  checked.push({existing,entries});
+ }
+ return checked;
+}
+function rosterEntryKey(e){return JSON.stringify([e.date,e.startTime,e.endTime,e.type,e.workMode]);}
 router.post('/preview',upload.single('file'),async(req,res)=>{try{
  if(!req.file||!req.file.originalname.toLowerCase().endsWith('.xlsx'))return res.status(400).json({success:false,message:'Upload an .xlsx file, up to 2 MB. Save older .xls files as .xlsx first.'});
  let mappings={},people={};try{mappings=JSON.parse(req.body.mappings||'{}');people=JSON.parse(req.body.people||'{}');}catch{throw new Error('Invalid code mapping.');}
- const saved=await Mapping.find().lean();people={...Object.fromEntries(saved.map(x=>[x.officer,x.email])),...people};
- const p=await parse(req.file.buffer,req.body.sheet,mappings,people,req.body.workMode||'Auto',{skipUnknown:req.body.skipUnknown==='1'||req.body.skipUnknown===true});const v=await validate(p.rows);const errors=p.errors.concat(v.errors);
+ const existingTeamWeek=String(req.body.existingTeamWeek||'').trim();
+ if(existingTeamWeek){
+  const day=new Date(existingTeamWeek+'T00:00:00Z');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(existingTeamWeek)||!Number.isFinite(+day)||day.toISOString().slice(0,10)!==existingTeamWeek||day.getUTCDay()!==0)throw Error('Enter the Sunday start of the week.');
+  if(Object.keys(people).length||Object.keys(mappings).length||req.body.skipUnknown==='1')throw Error('Team-only mode does not accept account mappings, code overrides, or skipped unknown codes.');
+ }else{
+  const saved=await Mapping.find().lean();people={...Object.fromEntries(saved.map(x=>[x.officer,x.email])),...people};
+ }
+ const p=await parse(req.file.buffer,req.body.sheet,mappings,people,req.body.workMode||'Auto',{skipUnknown:!existingTeamWeek&&(req.body.skipUnknown==='1'||req.body.skipUnknown===true),explicitOff:!!existingTeamWeek});const v=await validate(p.rows);const errors=p.errors.concat(v.errors);
+ if(existingTeamWeek){
+  if(p.format!=='roster'||p.rows.length)throw Error('Use an Officer and HR Code roster without email addresses.');
+  if(!errors.length)await checkExistingTeamWeek(p.rosterPeople,existingTeamWeek);
+ }
  const warnings=(p.warnings||[]).slice();
- if(p.unmatched.length)warnings.unshift(`${p.unmatched.length} officer(s) in this file have no linked account and will be skipped: ${p.unmatched.slice(0,10).join(', ')}${p.unmatched.length>10?', …':''}. Match the names you want to import below.`);
+ if(!existingTeamWeek&&p.unmatched.length)warnings.unshift(`${p.unmatched.length} officer(s) in this file have no linked account and will be skipped: ${p.unmatched.slice(0,10).join(', ')}${p.unmatched.length>10?', …':''}. Match the names you want to import below.`);
  if(!p.rows.length&&!errors.length&&!(p.rosterPeople&&p.rosterPeople.length))errors.push({row:1,message:'No working shifts found.'});
- const doc=await RosterImport.create({manager:req.user._id,sheet:p.sheet,rows:p.rows.map((r,i)=>({...r,sourceIndex:i})),people,errors,duplicates:v.duplicates,off:p.off,rosterPeople:p.rosterPeople||[]});
- res.json({success:true,importId:doc._id,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,headerRow:p.headerRow,ready:v.rows.length,identities:(p.rosterPeople||[]).length,entries:(p.rosterPeople||[]).reduce((n2,x)=>n2+(x.entries||[]).length,0),duplicates:v.duplicates,off:p.off,skipped:p.skipped||0,errors,warnings,codes:p.codes||[],preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
+ const doc=await RosterImport.create({manager:req.user._id,sheet:p.sheet,existingTeamWeek:existingTeamWeek||undefined,rows:p.rows.map((r,i)=>({...r,sourceIndex:i})),people,errors,duplicates:v.duplicates,off:p.off,rosterPeople:p.rosterPeople||[]});
+ res.json({success:true,importId:doc._id,existingTeamWeek,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,headerRow:p.headerRow,ready:v.rows.length,identities:(p.rosterPeople||[]).length,entries:(p.rosterPeople||[]).reduce((n2,x)=>n2+(x.entries||[]).length,0),duplicates:v.duplicates,off:p.off,skipped:p.skipped||0,errors,warnings,codes:p.codes||[],preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
  }catch(e){res.status(400).json({success:false,message:e.message});}});
 router.post('/:id/commit',async(req,res)=>{
  const session=await mongoose.startSession();let count=0,duplicates=0,identities=0,identityEntries=0;
@@ -59,6 +91,24 @@ router.post('/:id/commit',async(req,res)=>{
  if(!doc)throw new Error('Preview expired or not found. Upload again.');
  if(doc.committedAt)throw new Error('This preview was already imported.');
  if(doc.errors.length)throw new Error('Fix all preview errors before importing.');
+ if(doc.existingTeamWeek){
+  identities=0; identityEntries=0;
+  if(doc.rows.length)throw Error('Team-only mode cannot import account shifts.');
+  const checked=await checkExistingTeamWeek(doc.rosterPeople,doc.existingTeamWeek,session);
+  const snapshots=[];
+  for(const {existing,entries} of checked){
+   if(!entries.length)continue;
+   const added=entries.map(entry=>existing.entries.create(entry));
+   existing.entries.push(...added);
+   await existing.save({session});
+   snapshots.push({person:existing._id,entries:added.map(e=>({id:e._id,key:rosterEntryKey(e)}))});
+   identityEntries+=added.length;identities++;
+  }
+  doc.teamSnapshot=snapshots;
+  doc.expiresAt=null;doc.committedAt=new Date();await doc.save({session});
+  await Audit.create([{actor:req.user._id,action:'team_week_published',resource:String(doc._id),after:{identities,identityEntries,week:doc.existingTeamWeek}}],{session});
+  return;
+ }
  const overrides=req.body.modes||{};doc.rows.forEach((r,i)=>{if(overrides[i]&&['Office','Home','Unspecified'].includes(overrides[i]))r.workMode=overrides[i];});
  const v=await validate(doc.rows,session);if(v.errors.length)throw new Error('Schedule changed or conflicts found. Upload again for a fresh preview.');
  let inserted=[];if(v.rows.length)inserted=await Shift.insertMany(v.rows.map(r=>({user:r.user,date:r.date,startTime:r.startTime,endTime:r.endTime,type:r.type,leaveKind:r.leaveKind||'',workMode:r.workMode,department:r.department,importBatch:doc._id,notes:'Imported from Excel'})),{session});
@@ -85,6 +135,22 @@ router.post('/:id/undo',async(req,res)=>{
  try{await session.withTransaction(async()=>{
  const doc=await RosterImport.findById(req.params.id).session(session);
  if(!doc?.committedAt||doc.undoneAt)throw new Error('Batch not found or already undone.');
+ if(doc.existingTeamWeek){
+  removed=0;
+  for(const group of doc.teamSnapshot||[]){
+   const person=await Person.findById(group.person).session(session);
+   if(!person||person.linkedUser)throw Error('Roster identity was removed or linked; no entries removed.');
+   for(const item of group.entries){
+    const entry=person.entries.id(item.id);
+    if(!entry||rosterEntryKey(entry)!==item.key)throw Error('An imported entry was changed; no entries removed.');
+    entry.deleteOne();removed++;
+   }
+   await person.save({session});
+  }
+  doc.undoneAt=new Date();doc.undoneBy=req.user._id;await doc.save({session});
+  await Audit.create([{actor:req.user._id,action:'team_week_undone',resource:String(doc._id),before:{removed,week:doc.existingTeamWeek}}],{session});
+  return;
+ }
  const shifts=await Shift.find({importBatch:doc._id}).session(session);
  if(shifts.length!==doc.snapshot.length)throw new Error('Some shifts were removed or changed. Undo is blocked; review individually.');
  for(const snap of doc.snapshot){const s=shifts.find(x=>String(x._id)===String(snap._id));if(!s||new Date(s.updatedAt).getTime()!==new Date(snap.updatedAt).getTime()||String(s.user)!==String(snap.user))throw new Error('A shift changed after import. Undo is blocked to protect later changes.');}
