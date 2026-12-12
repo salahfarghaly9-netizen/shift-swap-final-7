@@ -44,3 +44,14 @@ window.saveEmailPref=async()=>{try{await api('/notifications/settings',{method:'
 window.saveSmtp=async()=>{try{const body={enabled:document.getElementById('smtp-enabled').checked,host:document.getElementById('smtp-host').value.trim(),port:+document.getElementById('smtp-port').value||465,user:document.getElementById('smtp-user').value.trim(),from:document.getElementById('smtp-from').value.trim()};const pw=document.getElementById('smtp-pass').value;if(pw)body.password=pw;await api('/notifications/email-settings',{method:'PUT',body:JSON.stringify(body)});document.getElementById('smtp-pass').value='';toast('success','Email setup saved');loadEmailPage();}catch(e){toast('error',e.message);}};
 window.testSmtp=async()=>{const st=document.getElementById('smtp-status');st.textContent='Sending test email...';try{const d=await api('/notifications/email-settings/test',{method:'POST'});st.textContent=d.message||(d.success?'Test email sent.':'Email is disabled or incomplete.');}catch(e){st.textContent=e.message;}};
 })();
+
+
+/* Systo extras: who is on shift now, week and data export, per-person summary,
+   the first-run tour and the add-to-home-screen prompt. Loaded from here so the
+   page shell itself does not have to change. */
+(function () {
+  if (document.getElementById('systo-extras')) return;
+  var s = document.createElement('script');
+  s.id = 'systo-extras'; s.src = '/extras.js?v=1'; s.defer = true;
+  document.body.appendChild(s);
+})();
