@@ -1,61 +1,64 @@
 {
-  "name": "Nextcare — Shift Swap System",
-  "short_name": "Nextcare",
+  "name": "Systo — shift swap",
+  "short_name": "Systo",
   "description": "نظام تبادل الشيفتات — Nextcare Medical Care",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0055CC",
-  "theme_color": "#0055CC",
+  "background_color": "#0B5E4F",
+  "theme_color": "#0B5E4F",
   "orientation": "portrait-primary",
   "lang": "ar",
   "dir": "rtl",
   "scope": "/",
-  "categories": ["business", "medical"],
+  "categories": [
+    "business",
+    "medical"
+  ],
   "icons": [
     {
-      "src": "/icons/icon-72.png",
+      "src": "/brand/systo-72.png",
       "sizes": "72x72",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-96.png",
+      "src": "/brand/systo-96.png",
       "sizes": "96x96",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-128.png",
+      "src": "/brand/systo-128.png",
       "sizes": "128x128",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-144.png",
+      "src": "/brand/systo-144.png",
       "sizes": "144x144",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-152.png",
+      "src": "/brand/systo-152.png",
       "sizes": "152x152",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-192.png",
+      "src": "/brand/systo-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-384.png",
+      "src": "/brand/systo-384.png",
       "sizes": "384x384",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/brand/systo-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
@@ -67,14 +70,24 @@
       "short_name": "Swaps",
       "description": "View open swap requests",
       "url": "/?page=swaps",
-      "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }]
+      "icons": [
+        {
+          "src": "/brand/systo-96.png",
+          "sizes": "96x96"
+        }
+      ]
     },
     {
       "name": "Break Timer",
       "short_name": "Break",
       "description": "Start your break timer",
       "url": "/?page=brk",
-      "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }]
+      "icons": [
+        {
+          "src": "/brand/systo-96.png",
+          "sizes": "96x96"
+        }
+      ]
     }
   ],
   "screenshots": [
