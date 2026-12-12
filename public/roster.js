@@ -21,6 +21,70 @@ function renderWeek(){
  document.getElementById('actual-shifts').textContent=MY_SH.length;document.getElementById('actual-hours').textContent=hours.toFixed(1)+'h total';document.getElementById('actual-open').textContent=SWAPS.filter(s=>s.status==='Open'&&s.req.id!==ME.id).length;
  const studio=document.getElementById('import-studio');if(studio&&!studio.children.length)buildImportStudio();
 }
+/* Personal, scheduled estimate only. Never changes the swap-hours rule. */
+const SCHEDULED_OVERTIME_BASE_MINUTES = 43 * 60;
+function scheduledOvertimeMinutes(shifts) {
+  const minute = function(time) {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+  const total = shifts.reduce((sum, shift) => {
+    if (!['Morning','Afternoon','Night','Half'].includes(shift.type) || !['Confirmed','NeedsCoverage'].includes(shift.status)) return sum;
+    const start = minute(shift.startTime), end = minute(shift.endTime);
+    return start === null || end === null ? sum : sum + ((end - start + 1440) % 1440);
+  }, 0);
+  return Math.max(0, total - SCHEDULED_OVERTIME_BASE_MINUTES);
+}
+function overtimeWeekLabel(first,last) {
+  const fmt = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  return fmt.format(new Date(first)) + ' to ' + fmt.format(new Date(last));
+}
+let overtimeLoad = 0;
+async function showScheduledOvertime(pageId) {
+  if (!REAL || !ME) return;
+  const page = document.getElementById(pageId);
+  if (!page) return;
+  let card = page.querySelector('.scheduled-overtime');
+  if (!card) {
+    card = document.createElement('section');
+    card.className = 'card scheduled-overtime';
+    card.style.cssText = 'padding:14px 16px;margin:0 0 12px;border-left:4px solid #0f766e;';
+    card.innerHTML = '<h3 style="font-size:16px;margin:0 0 5px">My weekly overtime</h3><strong data-ot-value style="display:block;font-size:20px;color:#0f766e;margin-bottom:4px"></strong><small data-ot-week></small><p style="font-size:12px;margin:5px 0 0">Scheduled estimate above 43 h. Work shifts only, not payroll.</p>';
+    const heading = page.querySelector('.ph');
+    if (heading) heading.after(card); else page.prepend(card);
+  }
+  const load = ++overtimeLoad;
+  const val = card.querySelector('[data-ot-value]'), range = card.querySelector('[data-ot-week]');
+  val.textContent = 'Loading…'; range.textContent = '';
+  try {
+    const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts();
+    const part = type => today.find(p=>p.type===type)?.value;
+    const result = await api('/shifts/my?week='+part('year')+'-'+part('month')+'-'+part('day'));
+    if (load !== overtimeLoad) return;
+    const shifts = result.shifts || [];
+    const m = scheduledOvertimeMinutes(shifts);
+    val.textContent = shifts.length ? Math.floor(m/60) + ' h' + (m%60 ? ' '+m%60+' min' : '') : 'No shifts scheduled';
+    range.textContent = overtimeWeekLabel(result.weekStart,result.weekEnd);
+  } catch (_) { if (load === overtimeLoad) val.textContent = 'Estimate unavailable'; }
+}
+{
+  const previousGo = window.go;
+  window.go = function(page) {
+    const result = previousGo.apply(this,arguments);
+    if (page === 'dash' || page === 'mgrdash') showScheduledOvertime('pg-'+page);
+    return result;
+  };
+  const previousReload = window.realReload;
+  window.realReload = async function() {
+    const result = await previousReload.apply(this,arguments);
+    const page = document.querySelector('.pg.on')?.id;
+    if (page === 'pg-dash' || page === 'pg-mgrdash') showScheduledOvertime(page);
+    return result;
+  };
+  const current = document.querySelector('.pg.on')?.id;
+  if (current === 'pg-dash' || current === 'pg-mgrdash') showScheduledOvertime(current);
+}
+
 function buildImportStudio(){document.getElementById('import-studio').innerHTML=`
  <section class="roster-hero"><div><span class="eyebrow">SCHEDULE STUDIO · For the whole team</span><h2>One file. A schedule for everyone.</h2><p>Upload Excel, review the preview, then confirm to add shifts to each employee schedule.</p></div><div class="hero-icon">▦</div></section>
  <div class="import-steps"><span><b>1</b> Upload schedule</span><span><b>2</b> Review times</span><span><b>3</b> Confirm import</span></div>
