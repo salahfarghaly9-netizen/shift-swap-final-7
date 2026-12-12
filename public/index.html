@@ -715,6 +715,7 @@ body {
 .q-item-num { font-size: 11px; font-weight: 700; color: var(--text4); min-width: 28px; text-align: center; padding-top: 3px; }
 .q-item-body { flex: 1; }
 .q-item-text { font-size: 13px; font-style: italic; color: var(--text); line-height: 1.6; margin-bottom: 5px; }
+.q-item-ar { font-size: 12px; color: var(--text2); line-height: 1.9; margin-bottom: 6px; direction: rtl; text-align: right; }
 .q-item-ar { font-size: 12px; color: var(--text2); direction: rtl; margin-bottom: 7px; }
 .q-item-author { font-size: 11px; font-weight: 700; color: var(--brand); }
 .q-item-save { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--border); background: none; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: all .18s; flex-shrink: 0; }
@@ -2938,68 +2939,27 @@ function escHtml(str) {
 //  DAILY QUOTE SYSTEM
 // ════════════════════════════════════════════════
 
-// All 60 quotes — embedded in frontend for demo (no backend needed)
+// The 19 daily quotes, English with an Arabic line under it (embedded so the page needs no backend)
 const ALL_QUOTES = [
-  {id:1,  text:"The secret of getting ahead is getting started.",                                    textAr:"",                                                                        author:"Mark Twain",            category:"motivation"},
-  {id:2,  text:"Caring for others is an expression of what it means to be fully human.",             textAr:"",                                       author:"Hillary Clinton",       category:"healthcare"},
-  {id:3,  text:"You are braver than you believe, stronger than you seem, and smarter than you think.",textAr:"",                                 author:"A.A. Milne",            category:"confidence"},
-  {id:4,  text:"The best way to find yourself is to lose yourself in the service of others.",        textAr:"",                                       author:"Mahatma Gandhi",        category:"healthcare"},
-  {id:5,  text:"Every day may not be good, but there is something good in every day.",               textAr:"",                                                  author:"Alice Morse Earle",     category:"positivity"},
-  {id:6,  text:"The art of medicine consists in amusing the patient while nature cures the disease.",textAr:"",                                     author:"Voltaire",              category:"healthcare"},
-  {id:7,  text:"Do not watch the clock. Do what it does. Keep going.",                              textAr:"",                                                 author:"Sam Levenson",          category:"motivation"},
-  {id:8,  text:"Teamwork makes the dream work.",                                                    textAr:"",                                                            author:"John C. Maxwell",       category:"teamwork"},
-  {id:9,  text:"Nurses dispense comfort, compassion, and caring without even a prescription.",       textAr:"",                                          author:"Val Saintsbury",        category:"healthcare"},
-  {id:10, text:"It always seems impossible until it's done.",                                        textAr:"",                                                      author:"Nelson Mandela",        category:"motivation"},
-  {id:11, text:"Start where you are. Use what you have. Do what you can.",                          textAr:"",                                           author:"Arthur Ashe",           category:"motivation"},
-  {id:12, text:"The good physician treats the disease; the great physician treats the patient.",     textAr:"",                                     author:"William Osler",         category:"healthcare"},
-  {id:13, text:"Your attitude determines your direction.",                                           textAr:"",                                                                          author:"Unknown",               category:"mindset"},
-  {id:14, text:"Small acts of kindness can make a big difference in someone's day.",                 textAr:"",                            author:"Unknown",               category:"kindness"},
-  {id:15, text:"To the world you may be one person, but to one person you may be the world.",       textAr:"",                    author:"Dr. Seuss",             category:"healthcare"},
-  {id:16, text:"The only way to do great work is to love what you do.",                             textAr:"",                                         author:"Steve Jobs",            category:"passion"},
-  {id:17, text:"You don't have to be great to start, but you have to start to be great.",           textAr:"",                           author:"Zig Ziglar",            category:"motivation"},
-  {id:18, text:"Wherever the art of medicine is loved, there is also a love of humanity.",          textAr:"",                                           author:"Hippocrates",           category:"healthcare"},
-  {id:19, text:"Success is not final, failure is not fatal: it is the courage to continue.",        textAr:"",                     author:"Winston Churchill",     category:"resilience"},
-  {id:20, text:"The strength of the team is each member. The strength of each member is the team.", textAr:"",                                          author:"Phil Jackson",          category:"teamwork"},
-  {id:21, text:"Happiness is not something ready made. It comes from your own actions.",            textAr:"",                                         author:"Dalai Lama",            category:"positivity"},
-  {id:22, text:"Medicine is not only a science; it is also an art.",                                textAr:"",                                                      author:"Paracelsus",            category:"healthcare"},
-  {id:23, text:"Keep your face always toward the sunshine, and shadows will fall behind you.",      textAr:"",                                            author:"Walt Whitman",          category:"positivity"},
-  {id:24, text:"One person caring about another represents life's greatest value.",                  textAr:"",                                                 author:"Jim Rohn",              category:"healthcare"},
-  {id:25, text:"Believe you can and you're halfway there.",                                          textAr:"",                                                    author:"Theodore Roosevelt",    category:"confidence"},
-  {id:26, text:"In every job that must be done, there is an element of fun.",                       textAr:"",                                                author:"Mary Poppins",          category:"positivity"},
-  {id:27, text:"The patient is the center of everything we do.",                                    textAr:"",                                                              author:"Unknown",               category:"healthcare"},
-  {id:28, text:"You must be the change you wish to see in the world.",                              textAr:"",                                                      author:"Mahatma Gandhi",        category:"mindset"},
-  {id:29, text:"A smile is the best medicine.",                                                      textAr:"",                                                                    author:"Unknown",               category:"healthcare"},
-  {id:30, text:"Hard work beats talent when talent doesn't work hard.",                             textAr:"",                                    author:"Tim Notke",             category:"motivation"},
-  {id:31, text:"Each patient carries his own doctor inside him.",                                   textAr:"",                                                                 author:"Albert Schweitzer",     category:"healthcare"},
-  {id:32, text:"Quality is not an act, it is a habit.",                                             textAr:"",                                                             author:"Aristotle",             category:"excellence"},
-  {id:33, text:"Be kind whenever possible. It is always possible.",                                 textAr:"",                                                    author:"Dalai Lama",            category:"kindness"},
-  {id:34, text:"The greatest gift of leadership is a boss who wants you to be successful.",         textAr:"",                                              author:"Jon Taffer",            category:"teamwork"},
-  {id:35, text:"Alone we can do so little; together we can do so much.",                            textAr:"",                                          author:"Helen Keller",          category:"teamwork"},
-  {id:36, text:"We make a living by what we get, but we make a life by what we give.",              textAr:"",                                          author:"Winston Churchill",     category:"kindness"},
-  {id:37, text:"Even the darkest night will end and the sun will rise.",                            textAr:"",                                              author:"Victor Hugo",           category:"resilience"},
-  {id:38, text:"Empathy is seeing with the eyes of another, listening with the ears of another.",   textAr:"",                                         author:"Alfred Adler",          category:"healthcare"},
-  {id:39, text:"Do what you do so well that they will want to see it again.",                       textAr:"",                               author:"Walt Disney",           category:"excellence"},
-  {id:40, text:"Take care of your body. It's the only place you have to live.",                     textAr:"",                               author:"Jim Rohn",              category:"health"},
-  {id:41, text:"No act of kindness, no matter how small, is ever wasted.",                         textAr:"",                                          author:"Aesop",                 category:"kindness"},
-  {id:42, text:"The best healthcare is prevention.",                                                 textAr:"",                                                                author:"Unknown",               category:"healthcare"},
-  {id:43, text:"It is not the mountain we conquer but ourselves.",                                  textAr:"",                                                             author:"Edmund Hillary",        category:"resilience"},
-  {id:44, text:"What we do for ourselves dies with us. What we do for others remains.",             textAr:"",                                       author:"Albert Pine",           category:"purpose"},
-  {id:45, text:"A good laugh and a long sleep are the best cures.",                                 textAr:"",                                              author:"Irish Proverb",         category:"health"},
-  {id:46, text:"Continuous improvement is better than delayed perfection.",                          textAr:"",                                                    author:"Mark Twain",            category:"excellence"},
-  {id:47, text:"When you cannot find the sunshine, be the sunshine.",                               textAr:"",                                                           author:"Unknown",               category:"positivity"},
-  {id:48, text:"Great things are done by a series of small things brought together.",                textAr:"",                                    author:"Vincent Van Gogh",      category:"excellence"},
-  {id:49, text:"Health is the greatest gift, contentment the greatest wealth.",                     textAr:"",                                                   author:"Buddha",                category:"health"},
-  {id:50, text:"Strive not to be a success, but rather to be of value.",                            textAr:"",                                            author:"Albert Einstein",       category:"purpose"},
-  {id:51, text:"The best preparation for tomorrow is doing your best today.",                        textAr:"",                                              author:"H. Jackson Brown Jr.",  category:"motivation"},
-  {id:52, text:"In the middle of difficulty lies opportunity.",                                      textAr:"",                                                                author:"Albert Einstein",       category:"resilience"},
-  {id:53, text:"Life is short, and there is no time to leave important words unsaid.",               textAr:"",                               author:"T.S. Eliot",            category:"positivity"},
-  {id:54, text:"It's not how much we give but how much love we put into giving.",                   textAr:"",                                           author:"Mother Teresa",         category:"kindness"},
-  {id:55, text:"Resilience is knowing that you are the only one that has the power to pick yourself up.", textAr:"",                           author:"Mary Holloway",         category:"resilience"},
-  {id:56, text:"An ounce of prevention is worth a pound of cure.",                                  textAr:"",                                                   author:"Benjamin Franklin",     category:"healthcare"},
-  {id:57, text:"Together we are stronger.",                                                          textAr:"",                                                                            author:"Unknown",               category:"teamwork"},
-  {id:58, text:"Kindness is a language which the deaf can hear and the blind can see.",              textAr:"",                                                    author:"Mark Twain",            category:"kindness"},
-  {id:59, text:"The only way to be truly satisfied is to do what you believe is great work.",        textAr:"",                         author:"Steve Jobs",            category:"passion"},
-  {id:60, text:"Every morning you have two choices: sleep with your dreams, or wake up and chase them.", textAr:"",                     author:"Unknown",               category:"motivation"},
+  {id:1, text:"When we are no longer able to change a situation, we are challenged to change ourselves.", textAr:"حين نعجز عن تغيير الموقف، يصبح التحدي أن نغير أنفسنا.", author:"Viktor E. Frankl", category:"resilience"},
+  {id:2, text:"In the depths of winter, I finally learned that within me there lay an invincible summer.", textAr:"في أعماق الشتاء تعلمت أخيراً أن في داخلي صيفاً لا يقهر.", author:"Albert Camus", category:"resilience"},
+  {id:3, text:"The ultimate measure of a man is not where he stands in moments of comfort and convenience, but where he stands at times of challenge and controversy.", textAr:"المقياس الحقيقي للإنسان ليس موقفه في لحظات الراحة واليسر، بل موقفه في لحظات التحدي والخلاف.", author:"Martin Luther King Jr.", category:"resilience"},
+  {id:4, text:"Your pain is the breaking of the shell that encloses your understanding.", textAr:"ألمك هو كسر القشرة التي تحيط بفهمك.", author:"Kahlil Gibran", category:"resilience"},
+  {id:5, text:"Waste no more time arguing about what a good man should be. Be one.", textAr:"لا تضيع مزيداً من الوقت في الجدال حول ما ينبغي أن يكون عليه الإنسان الصالح. كن أنت ذلك الإنسان.", author:"Marcus Aurelius", category:"mindset"},
+  {id:6, text:"Men are disturbed not by things, but by the views which they take of them.", textAr:"لا تقلق الناس الأشياء نفسها، بل ما يعتقدونه عنها.", author:"Epictetus", category:"mindset"},
+  {id:7, text:"Be patient toward all that is unsolved in your heart and try to love the questions themselves.", textAr:"اصبر على كل ما لم يحل بعد في قلبك، وحاول أن تحب الأسئلة نفسها.", author:"Rainer Maria Rilke", category:"mindset"},
+  {id:8, text:"The unexamined life is not worth living.", textAr:"الحياة التي لا تراجع ولا تفحص لا تستحق أن تعاش.", author:"Socrates", category:"mindset"},
+  {id:9, text:"Attention is the rarest and purest form of generosity.", textAr:"الانتباه أندر أشكال الكرم وأصفاها.", author:"Simone Weil", category:"kindness"},
+  {id:10, text:"It is not that we have a short time to live, but that we waste a lot of it.", textAr:"ليست المشكلة أن حياتنا قصيرة، بل أننا نهدر الكثير منها.", author:"Seneca", category:"purpose"},
+  {id:11, text:"How wonderful it is that nobody need wait a single moment before starting to improve the world.", textAr:"كم هو رائع ألا يحتاج أحد أن ينتظر لحظة واحدة ليبدأ في تحسين العالم.", author:"Anne Frank", category:"purpose"},
+  {id:12, text:"What counts in life is not the mere fact that we have lived. It is what difference we have made to the lives of others.", textAr:"المهم في الحياة ليس مجرد أننا عشنا، بل الفرق الذي صنعناه في حياة الآخرين.", author:"Nelson Mandela", category:"purpose"},
+  {id:13, text:"The mystery of human existence lies not in just staying alive, but in finding something to live for.", textAr:"لغز الوجود الإنساني ليس في أن يبقى المرء حياً فحسب، بل في أن يجد ما يعيش من أجله.", author:"Fyodor Dostoevsky", category:"purpose"},
+  {id:14, text:"The only ones among you who will be really happy are those who have sought and found how to serve.", textAr:"السعداء حقاً بينكم هم وحدهم الذين بحثوا عن طريق للخدمة فوجدوه.", author:"Albert Schweitzer", category:"purpose"},
+  {id:15, text:"When the souls are great, the bodies tire in pursuit of what they desire.", textAr:"وإذا كانت النفوس كباراً تعبت في مرادها الأجسام.", author:"Al-Mutanabbi", category:"purpose"},
+  {id:16, text:"Resolve comes in the measure of those who hold resolve, and generosity in the measure of the generous.", textAr:"على قدر أهل العزم تأتي العزائم، وتأتي على قدر الكرام المكارم.", author:"Al-Mutanabbi", category:"excellence"},
+  {id:17, text:"Every person's worth is what they do well.", textAr:"قيمة كل امرئ ما يحسنه.", author:"Ali ibn Abi Talib", category:"excellence"},
+  {id:18, text:"Work is love made visible.", textAr:"العمل هو الحب حين يصبح مرئياً.", author:"Kahlil Gibran", category:"passion"},
+  {id:19, text:"It is only with the heart that one can see rightly; what is essential is invisible to the eye.", textAr:"لا يرى المرء الأشياء على حقيقتها إلا بالقلب؛ فالجوهر لا تراه العين.", author:"Antoine de Saint-Exupery", category:"kindness"}
 ];
 
 // State
@@ -3034,7 +2994,7 @@ function renderDailyCard(q) {
         ✨ Quote of the Day — ${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}
       </div>
       <div class="qcard-quote">"${q.text}"</div>
-      
+      ${q.textAr ? `<div class="qcard-quote-ar" dir="rtl" lang="ar">${q.textAr}</div>` : ''}
       <div class="qcard-author">— ${q.author}</div>
       <div style="margin-top:4px">
         <span class="qcard-cat">${CAT_ICONS[q.category]||'💬'} ${q.category}</span>
@@ -3085,7 +3045,7 @@ function toggleSaveQuote(id, fromDailyCard) {
 function shareQuote(id) {
   const q = ALL_QUOTES.find(x => x.id === id);
   if (!q) return;
-  const text = `"${q.text}" — ${q.author}\n\n""\n\n— Nextcare Shift Swap`;
+  const text = `"${q.text}" — ${q.author}\n\n${q.textAr||''}\n\n— Nextcare Shift Swap`;
   navigator.clipboard?.writeText(text).then(() => toast('success','📋 Quote copied to clipboard!'))
     .catch(() => toast('info','📋 Copy: '+q.text.slice(0,40)+'...'));
 }
@@ -3106,7 +3066,7 @@ function renderBrowse() {
       <div class="q-item-num">${CAT_ICONS[q.category]||'💬'}</div>
       <div class="q-item-body">
         <div class="q-item-text">"${q.text}"</div>
-        
+        ${q.textAr ? `<div class="q-item-ar" dir="rtl" lang="ar">${q.textAr}</div>` : ''}
         <div class="q-item-author">— ${q.author} <span class="qcard-cat" style="margin-left:6px">${q.category}</span></div>
       </div>
       <button class="q-item-save ${savedQuoteIds.has(q.id)?'saved':''}" onclick="toggleSaveQuote(${q.id},false)" title="${savedQuoteIds.has(q.id)?'Remove from saved':'Save quote'}">
@@ -3128,7 +3088,7 @@ function renderSaved() {
       <div class="q-item-num">❤️</div>
       <div class="q-item-body">
         <div class="q-item-text">"${q.text}"</div>
-        
+        ${q.textAr ? `<div class="q-item-ar" dir="rtl" lang="ar">${q.textAr}</div>` : ''}
         <div class="q-item-author">— ${q.author} <span class="qcard-cat" style="margin-left:6px">${q.category}</span></div>
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0">
