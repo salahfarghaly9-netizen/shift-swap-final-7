@@ -36,12 +36,20 @@ function rTeam(){
         ?(u.membership!=='approved'&&u.role!=='manager'?'<button class="btn bp btn-xs" onclick="approveMember(\''+u.id+'\')">Review and approve</button> <button class="btn btn-xs" onclick="rejectMember(\''+u.id+'\')">Reject</button>':'')+'<button class="btn btn-xs" onclick="toggleRole(\''+u.id+'\',\''+u.role+'\')">'+(u.role==='manager'?'Make employee':'Make manager')+'</button> '
           +'<button class="btn btn-xs" onclick="approveMember(\''+u.id+'\')">Link roster</button> '+'<button class="btn btn-xs" onclick="resetPw(\''+u.id+'\',\''+esc(u.name.replace(/'/g,"\\'"))+'\')">Reset PW</button> '
           +'<button class="btn bd2 btn-xs" onclick="toggleActive(\''+u.id+'\','+(u.active!==false)+')">'+(u.active===false?'Activate':'Deactivate')+'</button>'
+          +'<button class="btn bd2 btn-xs" onclick="deleteUser(\''+u.id+'\',\''+esc(u.name.replace(/'/g,"\\'"))+'\')">Delete</button>'
         :(REAL&&ME.role==='manager'&&u.id===ME.id?'<button class="btn btn-xs" onclick="approveMember(\''+u.id+'\')">Link own roster</button>':'-')}</td>
     </tr>`).join('');
 }
 
 
 document.getElementById('rg-mc').style.display='none';
+
+window.deleteUser=async function(id,name){
+  if(localStorage.getItem('nc_token')==='demo'){toast('info','Demo preview: nothing is deleted.');return;}
+  if(!confirm('Delete '+name+' permanently? This removes the account, its shifts, swap offers and notifications. The roster name stays and can be linked to a new account later.'))return;
+  try{await api('/users/'+id,{method:'DELETE'});await realReload();toast('success','Account deleted');}catch(e){toast('error',e.message);}
+};
+
 
 if(REAL&&ME)realReload();
 
