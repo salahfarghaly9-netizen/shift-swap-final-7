@@ -1061,13 +1061,6 @@ body {
             <div class="card"><div class="ch"><span class="ct">This Week's Shifts</span><button class="btn btn-sm" onclick="go('shifts')">View all</button></div><div id="d-sh"></div></div>
             <div class="card"><div class="ch"><span class="ct">Latest Swap Requests</span><button class="btn btn-sm" onclick="go('swaps')">View all</button></div><div id="d-sw"></div></div>
           </div>
-          <!-- Quote of the Day — dashboard only -->
-          <div class="card" style="margin-top:4px;background:linear-gradient(135deg,#EEF4FF,#DBEAFE);border-color:var(--brand-mid)">
-            <div class="ch" style="background:transparent;border-color:rgba(26,86,219,.15)">
-              <span class="ct" style="color:var(--brand)">💬 Quote of the Day</span>
-            </div>
-            <div style="padding:18px 22px" id="dash-quote-widget"></div>
-          </div>
         </div>
 
         <!-- MY SHIFTS -->
@@ -2923,7 +2916,7 @@ function renderDashQuote() {
   const q = getDailyQuote();
   const html = '<div style="font-size:15px;font-style:italic;color:var(--brand);line-height:1.6;margin-bottom:8px">"' + q.text + '"</div>'
              + '<div style="font-size:12px;font-weight:600;color:var(--brand)">— ' + q.author + '</div>';
-  ['dash-quote-widget', 'dash-quote-widget-mgr'].forEach(id => {
+  ['dash-quote-widget-mgr'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = html;
   });
