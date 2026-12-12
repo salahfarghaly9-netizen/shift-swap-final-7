@@ -156,10 +156,6 @@ function renderRoster(people){
     '<div class="grid2">' + headCells + rows + '</div>' +
     daytabs + '<div class="moblist">' + mob + '</div>' + legend;
 
-  // one week control only: the v2 bar above owns this view
-  const legacyWeek = document.getElementById('team-roster-week');
-  if (legacyWeek) legacyWeek.style.display = 'none';
-
   document.getElementById('wk-prev').onclick = () => { WEEK = addDays(WEEK,-7); renderRoster(people); };
   document.getElementById('wk-next').onclick = () => { WEEK = addDays(WEEK,7); renderRoster(people); };
   const t = document.getElementById('wk-today'); if (t) t.onclick = () => { WEEK = curWeek; renderRoster(people); };
