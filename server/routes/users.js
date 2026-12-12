@@ -9,6 +9,31 @@ const Audit = require('../models/ScheduleAudit');
 const { protect, managerOnly } = require('../middleware/auth');
 const router = express.Router();
 router.use(protect);
+// Team birthdays: day and month only, no year, so nobody's age is exposed.
+router.get('/birthdays', async (req, res) => {
+  try {
+    const users = await User.find({ membership:'approved', isActive:true, birthday:{ $nin:['', null] } })
+      .select('name department birthday').sort({ name:1 }).limit(300);
+    res.json({ success:true, count:users.length, birthdays:users.map(u=>({
+      id:u._id, name:u.name, department:u.department,
+      month:Number(String(u.birthday).slice(5,7)), day:Number(String(u.birthday).slice(8,10))
+    })) });
+  } catch(err) { res.status(500).json({success:false,message:err.message}); }
+});
+// A person sets their own birthday. Empty string clears it.
+router.patch('/me/birthday', async (req, res) => {
+  try {
+    const raw = String(req.body.birthday || '').trim();
+    if (raw) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return res.status(400).json({success:false,message:'Use a date in the form YYYY-MM-DD.'});
+      const d = new Date(raw + 'T00:00:00');
+      if (isNaN(d.getTime()) || d.getFullYear() < 1900 || d > new Date()) return res.status(400).json({success:false,message:'That date is not valid.'});
+    }
+    const user = await User.findByIdAndUpdate(req.user._id, { birthday: raw }, { new:true });
+    if (!user) return res.status(404).json({success:false,message:'User not found'});
+    res.json({ success:true, birthday: user.birthday || '' });
+  } catch(err) { res.status(500).json({success:false,message:err.message}); }
+});
 router.get('/', async (req, res) => {
   try {
     if(req.user.role!=='manager')return res.status(403).json({success:false,message:'Staff directory is restricted to managers.'});
