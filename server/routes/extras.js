@@ -30,6 +30,13 @@ const TYPE_LABEL = {
 
 function dayName(d) { return DAYS[new Date(d).getUTCDay()]; }
 function label(t) { return TYPE_LABEL[t] || t || ''; }
+/* A day recorded as EM is stored as AnnualLeave so the swap rules do not change,
+   but it is not annual leave: name it for what it is wherever we print it. */
+function leaveLabelOf(s) {
+  if (s.type === 'AnnualLeave' && s.leaveKind === 'Casual') return 'Casual leave (EM)';
+  if (s.type === 'AnnualLeave' && !s.leaveKind) return 'Leave (code not recorded)';
+  return label(s.type);
+}
 
 /* A shift's real start and end as timestamps. Roster dates and times are Cairo
    wall-clock values, and an end time at or before the start means it runs into
@@ -135,7 +142,7 @@ router.get('/export/week', async (req, res) => {
         start: s.startTime,
         end: s.endTime,
         hours: hoursOf(s),
-        type: label(s.type),
+        type: leaveLabelOf(s),
         mode: s.workMode || 'Unspecified',
         status: s.status
       });
@@ -172,7 +179,7 @@ router.get('/export/data', managerOnly, async (req, res) => {
       ws.addRow({
         name: (s.user && s.user.name) || '—', department: s.department,
         date: new Date(s.date).toISOString().slice(0, 10), day: dayName(s.date),
-        start: s.startTime, end: s.endTime, hours: hoursOf(s), type: label(s.type),
+        start: s.startTime, end: s.endTime, hours: hoursOf(s), type: leaveLabelOf(s),
         mode: s.workMode || 'Unspecified', status: s.status
       });
     }
@@ -262,7 +269,11 @@ router.get('/report/summary', managerOnly, async (req, res) => {
     const rows = users.map(u => {
       const own = shifts.filter(s => String(s.user) === String(u._id));
       const worked = own.filter(s => !LEAVE_TYPES.includes(s.type));
-      const annual = own.filter(s => s.type === 'AnnualLeave').length;
+      const annual = own.filter(s => s.type === 'AnnualLeave' && s.leaveKind === 'Annual').length;
+      const casual = own.filter(s => s.type === 'AnnualLeave' && s.leaveKind === 'Casual').length;
+      /* Rows imported before the code was recorded cannot be told apart. They are
+         reported, never guessed at, and never counted against the balance. */
+      const unclassified = own.filter(s => s.type === 'AnnualLeave' && !s.leaveKind).length;
       const b = balances.find(x => String(x.user) === String(u._id));
       return {
         id: String(u._id),
@@ -273,6 +284,8 @@ router.get('/report/summary', managerOnly, async (req, res) => {
         nights: worked.filter(isNight).length,
         weekends: worked.filter(isWeekend).length,
         annualLeave: annual,
+        casualLeave: casual,
+        unclassifiedLeave: unclassified,
         sickLeave: own.filter(s => s.type === 'SickLeave').length,
         entitlement: ent,
         leaveRemaining: Math.max(0, ent - annual),
@@ -281,7 +294,12 @@ router.get('/report/summary', managerOnly, async (req, res) => {
         balance: round1(b ? b.balance : 0)
       };
     });
-    res.json({ success: true, year, entitlement: ent, weekendDays: 'Friday and Saturday', rows });
+    const anyUnclassified = rows.some(r => r.unclassifiedLeave > 0);
+    res.json({
+      success: true, year, entitlement: ent, weekendDays: 'Friday and Saturday', rows,
+      leaveNote: 'Annual leave counts AN days only. EM (casual) days are counted separately and do not touch the balance.' +
+        (anyUnclassified ? ' Days imported before the leave code was recorded are listed as not recorded and are not counted.' : '')
+    });
   } catch (e) { res.status(500).json({ success: false, message: e.message }); }
 });
 
@@ -321,6 +339,25 @@ router.post('/mail/test', managerOnly, async (req, res) => {
       escalated to the manager once.
    Both are safe to repeat: notifications carry a deliveryKey, so the same
    alert is never sent twice. */
+/* The two alerts this file sends are new. Until the team is rolled out they are
+   in-app only: no email, no device notification. Flipping the setting
+   extrasExternalAlerts to {on:true} is what turns external delivery on, and that
+   is a rollout decision, not a code change. */
+const Notification = require('../models/Notification');
+async function externalAlertsOn() {
+  const s = await Setting.findOne({ key: 'extrasExternalAlerts' });
+  return !!(s && s.value && s.value.on === true);
+}
+async function alert(user, type, title, message, key, relatedSwap) {
+  if (await externalAlertsOn()) return notify(user, type, title, message, relatedSwap || null, null, key);
+  const u = await User.findById(user);
+  if (!u || !u.isActive || (u.role !== 'manager' && u.membership !== 'approved')) return null;
+  try {
+    const [n] = await Notification.create([{ user, type, title, message, relatedSwap: relatedSwap || null, deliveryKey: key }]);
+    return n;
+  } catch (e) { if (e.code === 11000) return null; throw e; }
+}
+
 const ESCALATE_HOURS = 6;
 const CLOSED_TITLE = 'Exchange offer closed';
 const CLOSED_TEXT = 'The hours in this offer had already started, so it was closed. Post a new offer for a future shift.';
@@ -337,14 +374,14 @@ async function expireOffers(now = new Date()) {
         partner.partner = null;
         partner.confirmations = [];
         await partner.save();
-        await notify(partner.owner, 'market_expired', CLOSED_TITLE, CLOSED_TEXT, null, null, 'expired:' + partner._id);
+        await alert(partner.owner, 'market_expired', CLOSED_TITLE, CLOSED_TEXT, 'expired:' + partner._id);
       }
     }
     o.status = 'Expired';
     o.partner = null;
     o.confirmations = [];
     await o.save();
-    await notify(o.owner, 'market_expired', CLOSED_TITLE, CLOSED_TEXT, null, null, 'expired:' + o._id);
+    await alert(o.owner, 'market_expired', CLOSED_TITLE, CLOSED_TEXT, 'expired:' + o._id);
     closed++;
   }
   return closed;
@@ -364,10 +401,10 @@ async function escalateUrgent(now = new Date()) {
     const when = new Date(shift.date).toISOString().slice(0, 10) + ' ' + shift.startTime + '-' + shift.endTime;
     const managers = await User.find({ role: 'manager', isActive: true, department: shift.department });
     for (const m of managers) {
-      const n = await notify(m._id, 'urgent_uncovered', 'Urgent request still uncovered',
+      const n = await alert(m._id, 'urgent_uncovered', 'Urgent request still uncovered',
         (s.requester && s.requester.name ? s.requester.name : 'An employee') + ' asked for cover on ' + when +
         ' (Cairo time). It starts in about ' + hoursLeft + ' hour' + (hoursLeft === 1 ? '' : 's') + ' and nobody has taken it yet.',
-        s._id, null, 'urgent:' + s._id + ':' + m._id);
+        'urgent:' + s._id + ':' + m._id, s._id);
       if (n) sent++;
     }
   }
