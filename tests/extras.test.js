@@ -61,7 +61,10 @@ const mongoose=require('mongoose');const request=require('supertest');const jwt=
  assert.equal(r.status,200,JSON.stringify(r.body));
  const alpha=r.body.rows.find(x=>x.name==='Officer Alpha');
  const beta=r.body.rows.find(x=>x.name==='Officer Beta');
- assert.equal(alpha.nights,1,'night shift must be counted');
+ // The shift created for "on now" counts as a night shift when the hour is late,
+ // so the expected number depends on the hour this test runs at.
+ const expectedNights=1+((startH>=20||startH<6)?1:0);
+ assert.equal(alpha.nights,expectedNights,'every night shift must be counted');
  assert.equal(alpha.annualLeave,1,'only the AN day counts as annual leave');
  assert.equal(alpha.casualLeave,1,'the EM day is reported separately');
  assert.equal(alpha.leaveRemaining,20,'21 minus one AN day');
@@ -144,6 +147,7 @@ const mongoose=require('mongoose');const request=require('supertest');const jwt=
  assert.equal(r.status,200,JSON.stringify(r.body));
  assert.equal(r.body.provider,'apps_script');
  assert.equal(r.body.senderMode,'relay','Apps Script is relay-managed');
+ assert.equal(r.body.from,'','a relay-managed service must not report a sender address');
 
  await mongoose.disconnect();await db.stop();
  console.log('extras tests passed');
