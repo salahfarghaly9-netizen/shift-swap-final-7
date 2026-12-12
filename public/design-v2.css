@@ -101,6 +101,8 @@ small,.muted{font-size:var(--fs-xs);color:var(--ink-3)}
 .legend2 i.lg-sick{background:var(--v3-sick,#8E2A22)}
 .legend2 i.lg-neutral{background:var(--v3-grey,#94A3A0)}
 .legend2 i.lg-off{background:transparent;border-color:#CBD8DF;border-style:dashed}
+/* one week control: the legacy week bar steps aside only while the v2 bar is on the page */
+#pg-teamroster:has(#team-roster-list .wkv2) #team-roster-week{display:none}
 /* mobile: one day at a time */
 .daytabs{display:none;gap:6px;overflow-x:auto;padding:2px 0 10px}
 .daytabs button{flex:0 0 auto;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:var(--fs-xs);font-weight:600}
