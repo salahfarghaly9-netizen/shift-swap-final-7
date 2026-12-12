@@ -236,9 +236,14 @@ function mark(){
 function install(){
   if (!ON()) return;
   document.body.classList.add('v3');
+  const appVisible = () => { const a = document.getElementById('app'); return !!a && a.style.display !== 'none'; };
   const bdayNav = document.querySelector('.ni[data-p="bday"]'); if (bdayNav) bdayNav.remove();
   const bdayPage = document.getElementById('pg-bday'); if (bdayPage) bdayPage.remove();
-  tabs();
+  const syncTabs = () => {
+    if (appVisible()) { if (!document.getElementById('v3-tabs')) tabs(); }
+    else { const t = document.getElementById('v3-tabs'); if (t) t.remove(); }
+  };
+  syncTabs();
   const shifts = document.getElementById('pg-shifts');
   if (shifts && !document.getElementById('v3-week')) {
     const box = document.createElement('div'); box.id = 'v3-week';
@@ -255,6 +260,7 @@ function install(){
   };
   setInterval(() => {
     fixTitle();
+    syncTabs();
     const onSwap = (document.querySelector('.pg.on') || {}).id === 'pg-swaps';
     const host = document.getElementById('v3-swap');
     if (onSwap && (!host || !host.childNodes.length)) renderSwap();
