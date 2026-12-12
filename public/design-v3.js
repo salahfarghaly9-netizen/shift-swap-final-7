@@ -127,6 +127,78 @@ function renderApprovals(){
   host.querySelectorAll('[data-rej]').forEach(b => b.onclick = () => { if (typeof mRej === 'function') mRej(b.dataset.rej); });
 }
 
+
+/* ---- Swap: cards lead with the exchange ---- */
+let SWTAB = 'market';
+const fmtD = ts => new Date(ts).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const fmtT = ts => { const d=new Date(ts); return P(d.getHours())+':'+P(d.getMinutes()); };
+const hrsOf = (a,b) => Math.round(((b-a)/3600000)*10)/10;
+
+function swapCard(o, d){
+  const mine = String(o.owner && o.owner._id) === ME.id;
+  const partner = (d.offers||[]).find(x => String(x._id) === String(o.partner));
+  const auto = !(d.policy && d.policy.managerApproval);
+  const conf = (o.confirmations||[]).some(x => String(x) === String(ME.id));
+  const pConf = partner ? (partner.confirmations||[]).some(x => String(x) === String(partner.owner && partner.owner._id)) : false;
+  const h = hrsOf(o.start, o.end);
+  const whole = !(o.shift && o.shift.partial);
+  let tag = o.status === 'Open' ? 'Available' : o.status === 'Matched' ? (auto ? (mine ? (conf ? 'You confirmed' : 'Waiting for you') : 'Both sides confirming') : 'Waiting for manager') : o.status;
+  const opts = (o.returnOptions && o.returnOptions.length ? o.returnOptions : [{start:o.wantStart,end:o.wantEnd}]);
+  const shown = opts.slice(0,2);
+  const more = opts.length - shown.length;
+  let actions = '';
+  if (mine && o.status === 'Matched' && auto && !conf) actions = '<button class="v3-btn primary" data-confirm="'+o._id+'">Confirm exchange</button><button class="v3-btn" data-decline="'+o._id+'">Decline</button>';
+  else if (mine && ['Open','Matched'].includes(o.status)) actions = '<button class="v3-btn" data-withdraw="'+o._id+'">Withdraw offer</button>';
+  else if (!mine && o.status === 'Open') actions = '<button class="v3-btn primary" data-match="1">Offer a matching swap</button>';
+  let mgr = '';
+  if (ME.role === 'manager') mgr = '<button class="v3-btn" style="flex:0 0 auto;padding:9px 14px" data-remove="'+o._id+'">Remove</button>';
+  return '<div class="v3-sw-card">' +
+    '<div class="v3-sw-top"><span class="v3-dot '+(o.status==='Matched'?'wait':'')+'"></span><span class="v3-sw-tag">'+tag+'</span>' +
+      '<span class="v3-sw-kind">'+(whole?'Whole shift':'Part of shift')+'</span></div>' +
+    '<div class="v3-sw-date">'+fmtD(o.start)+'</div>' +
+    '<div class="v3-sw-main"><span class="v3-sw-time">'+fmtT(o.start)+' – '+fmtT(o.end)+'</span><span class="v3-sw-h">'+h+'<i>h</i></span></div>' +
+    '<div class="v3-sw-owner">'+esc(o.owner && o.owner.name || 'Employee')+' · '+esc(o.department||'')+'</div>' +
+    (partner ? '<div class="v3-sw-rows"><div class="v3-sw-row"><span class="lbl in">IN</span><span>'+fmtD(partner.start)+' '+fmtT(partner.start)+' – '+fmtT(partner.end)+'</span><span>'+hrsOf(partner.start,partner.end)+' h</span></div></div>'
+             : '<div class="v3-sw-lbl">Will take any one of</div>' +
+               '<div class="v3-sw-rows">'+shown.map(w=>'<div class="v3-sw-row"><span>'+fmtD(w.start)+' '+fmtT(w.start)+' – '+fmtT(w.end)+'</span></div>').join('')+'</div>' +
+               (more>0 ? '<details class="v3-sw-more"><summary>+ '+more+' more time'+(more===1?'':'s')+'</summary>'+opts.slice(2).map(w=>'<div class="v3-sw-row"><span>'+fmtD(w.start)+' '+fmtT(w.start)+' – '+fmtT(w.end)+'</span></div>').join('')+'</details>' : '')) +
+    '<div class="v3-sw-actions">' + actions + mgr + '</div></div>';
+}
+
+async function renderSwap(){
+  if (typeof REAL === 'undefined' || !REAL || typeof ME === 'undefined' || !ME) return;
+  const page = document.getElementById('pg-swaps'); if (!page) return;
+  let host = document.getElementById('v3-swap');
+  if (!host) { host = document.createElement('div'); host.id = 'v3-swap'; page.insertBefore(host, page.firstChild); }
+  let d; try { d = await api('/market?history=true'); } catch (e) { return; }
+  const offers = d.offers || [];
+  const mine = o => String(o.owner && o.owner._id) === ME.id;
+  const counts = {
+    market: offers.filter(o => o.status === 'Open' && !mine(o)).length,
+    mine: offers.filter(o => mine(o) && ['Open','Matched'].includes(o.status)).length,
+    waiting: offers.filter(o => o.status === 'Matched').length
+  };
+  const list = offers.filter(o => SWTAB === 'mine' ? (mine(o) && ['Open','Matched'].includes(o.status)) : SWTAB === 'waiting' ? o.status === 'Matched' : (o.status === 'Open' && !mine(o)));
+  const seg = [['market','Market'],['mine','Mine'],['waiting','Waiting']].map(([k,l]) =>
+    '<button class="v3-seg'+(SWTAB===k?' on':'')+'" data-seg="'+k+'">'+l+' <span>'+counts[k]+'</span></button>').join('');
+  host.innerHTML = '<div class="v3-sw-head"><div><h1>Swap</h1><div class="v3-sub">\u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u00b7 Equal hours in and out</div></div>' +
+    '<button class="v3-refresh" data-refresh="1" aria-label="Refresh market">\u21bb</button></div>' +
+    '<div class="v3-segs">'+seg+'</div>' +
+    '<div class="v3-note">Both sides confirm. Rest rules checked. <a href="#" data-how="1">How it works</a></div>' +
+    (list.length ? list.map(o => swapCard(o, d)).join('') : '<div class="v3-rows"><div class="v3-row"><div class="m"><b>Nothing here yet</b><div class="t">'+(SWTAB==='market'?'No open offers from your team.':'No offers of your own.')+'</div></div></div></div>') +
+    '<button class="v3-offer" data-offer-new="1">+ Offer a shift or hours</button>';
+
+  host.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { SWTAB = b.dataset.seg; renderSwap(); });
+  const rf = host.querySelector('[data-refresh]'); if (rf) rf.onclick = () => renderSwap();
+  const how = host.querySelector('[data-how]'); if (how) how.onclick = e => { e.preventDefault(); if (typeof marketForm === 'function') marketForm(); };
+  const on = host.querySelector('[data-offer-new]'); if (on) on.onclick = () => { if (typeof marketForm === 'function') marketForm(); };
+  host.querySelectorAll('[data-match]').forEach(b => b.onclick = () => { if (typeof marketForm === 'function') marketForm(); });
+  host.querySelectorAll('[data-confirm]').forEach(b => b.onclick = async () => { await api('/market/'+b.dataset.confirm+'/confirm',{method:'POST'}); if (typeof realReload==='function') await realReload(); renderSwap(); });
+  host.querySelectorAll('[data-decline]').forEach(b => b.onclick = async () => { await api('/market/'+b.dataset.decline+'/decline',{method:'POST'}); renderSwap(); });
+  host.querySelectorAll('[data-withdraw]').forEach(b => b.onclick = async () => { await api('/market/'+b.dataset.withdraw+'/withdraw',{method:'POST'}); renderSwap(); });
+  host.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { if (typeof cancelMarket === 'function') cancelMarket(b.dataset.remove); });
+}
+
 function tabs(){
   if (document.getElementById('v3-tabs')) return;
   const nav = document.createElement('nav');
@@ -174,7 +246,16 @@ function install(){
     const pt = document.getElementById('pgt');
     if (pt && cur === 'pg-shifts' && pt.textContent.trim() === 'My schedule') pt.textContent = 'My week';
   };
-  setInterval(fixTitle, 1500);
+  setInterval(() => {
+    fixTitle();
+    const onSwap = (document.querySelector('.pg.on') || {}).id === 'pg-swaps';
+    const host = document.getElementById('v3-swap');
+    if (onSwap && (!host || !host.childNodes.length)) renderSwap();
+  }, 1500);
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.ni, .v3-tab');
+    if (b && /swap/i.test(b.textContent || '')) setTimeout(renderSwap, 400);
+  });
   try { renderMyWeek(); renderApprovals(); mark(); fixTitle(); } catch (e) {}
   document.addEventListener('click', () => setTimeout(mark, 60));
 }
