@@ -340,7 +340,7 @@
       else if (relay) note.textContent = 'Sending through the Shift Swap relay, which sets the From address itself (the dedicated Shift Swap address). No address here is used for that, so nothing below changes what a recipient sees.';
       else note.textContent = 'Sending as ' + d.from + ' through ' + (names[d.provider] || d.provider) + '. Alerts go to each person who has email notifications on.';
       var sel = card.querySelector('#x-mail-provider'); if (sel && d.provider !== 'smtp') sel.value = d.provider;
-      var from = card.querySelector('#x-mail-from'); if (from && !from.value) from.value = d.from || '';
+      var from = card.querySelector('#x-mail-from'); if (from && !from.value) from.value = d.fallbackFrom || d.from || '';
     } catch (e) { /* manager only */ }
   }
 
