@@ -701,7 +701,6 @@ body {
 .qcard.cat-healthcare::before,.qcard.cat-confidence::before,.qcard.cat-mindset::before,.qcard.cat-passion::before,.qcard.cat-purpose::before,.qcard.cat-excellence::before,.qcard.cat-health::before{background:linear-gradient(90deg,#0891B2,#22D3EE)}
 .qcard-daily-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--text4); margin-bottom: 22px; display: flex; align-items: center; gap: 6px; }
 .qcard-quote { font-size: 21px; font-weight: 700; line-height: 1.55; color: var(--text); margin-bottom: 14px; font-style: italic; letter-spacing: -.2px; }
-.qcard-quote-ar { font-size: 15px; color: var(--text2); line-height: 1.8; margin-bottom: 20px; direction: rtl; text-align: right; padding: 12px 16px; background: var(--bg); border-radius: var(--rs); border-right: 3px solid var(--brand); }
 .qcard-author { font-size: 13px; font-weight: 700; color: var(--brand); margin-bottom: 7px; }
 .qcard-cat { display: inline-block; font-size: 10px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--bg); color: var(--text3); border: 1px solid var(--border); }
 .qcard-actions { display: flex; align-items: center; gap: 9px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); flex-wrap: wrap; }
@@ -715,8 +714,6 @@ body {
 .q-item-num { font-size: 11px; font-weight: 700; color: var(--text4); min-width: 28px; text-align: center; padding-top: 3px; }
 .q-item-body { flex: 1; }
 .q-item-text { font-size: 13px; font-style: italic; color: var(--text); line-height: 1.6; margin-bottom: 5px; }
-.q-item-ar { font-size: 12px; color: var(--text2); line-height: 1.9; margin-bottom: 6px; direction: rtl; text-align: right; }
-.q-item-ar { font-size: 12px; color: var(--text2); direction: rtl; margin-bottom: 7px; }
 .q-item-author { font-size: 11px; font-weight: 700; color: var(--brand); }
 .q-item-save { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--border); background: none; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: all .18s; flex-shrink: 0; }
 .q-item-save.saved { background: var(--rbg); border-color: var(--rbd); }
@@ -1005,7 +1002,6 @@ body {
           <button class="ni"    data-p="bday"     onclick="go('bday')">    <span class="nic">🎂</span> Birthdays</button>
           <button class="ni"    data-p="gcal"     onclick="go('gcal')">    <span class="nic">📆</span> Google Calendar</button>
           <button class="ni"    data-p="notes"    onclick="go('notes')">   <span class="nic">📋</span> Shift Notes</button>
-          <button class="ni"    data-p="quote"    onclick="go('quote')">   <span class="nic">💬</span> Daily Quote</button>
           <button class="ni"    data-p="planner"  onclick="go('planner')"> <span class="nic">📅</span> Weekly Planner</button>
           <button class="ni"    data-p="trade"    onclick="go('trade')">   <span class="nic">🔄</span> Swap Market</button>
         </div>
@@ -1019,7 +1015,6 @@ body {
           <button class="ni"    data-p="bday"     onclick="go('bday')">     <span class="nic">🎂</span> Birthdays</button>
           <button class="ni"    data-p="gcal"     onclick="go('gcal')">     <span class="nic">📆</span> Google Calendar</button>
           <button class="ni"    data-p="notes"    onclick="go('notes')">    <span class="nic">📋</span> Shift Notes</button>
-          <button class="ni"    data-p="quote"    onclick="go('quote')">    <span class="nic">💬</span> Daily Quote</button>
           <button class="ni"    data-p="planner"  onclick="go('planner')"> <span class="nic">📅</span> Weekly Planner</button>
           <button class="ni"    data-p="trade"    onclick="go('trade')">    <span class="nic">🔄</span> Swap Market</button>
         </div>
@@ -1070,7 +1065,6 @@ body {
           <div class="card" style="margin-top:4px;background:linear-gradient(135deg,#EEF4FF,#DBEAFE);border-color:var(--brand-mid)">
             <div class="ch" style="background:transparent;border-color:rgba(26,86,219,.15)">
               <span class="ct" style="color:var(--brand)">💬 Quote of the Day</span>
-              <button class="btn btn-sm" onclick="go('quote')" style="background:none;border-color:var(--brand-mid);color:var(--brand)">Browse all quotes →</button>
             </div>
             <div style="padding:18px 22px" id="dash-quote-widget"></div>
           </div>
@@ -1493,46 +1487,6 @@ body {
             </div>
 
           </div><!-- /notes-area -->
-        </div>
-
-
-        <!-- DAILY QUOTE -->
-        <div class="pg" id="pg-quote">
-          <div class="ph"><h2>💬 Daily Quote</h2><p>Your daily dose of inspiration — Daily quote</p></div>
-
-          <!-- TODAY'S QUOTE CARD -->
-          <div id="quote-daily-card" style="max-width:660px;margin-bottom:22px">
-            <div class="qcard-wrap" id="qcard-main">
-              <!-- filled by JS -->
-            </div>
-          </div>
-
-          <!-- TABS -->
-          <div style="max-width:660px">
-            <div class="pgt">
-              <button class="pgtb on" onclick="qTab('browse',this)">🔍 Browse All</button>
-              <button class="pgtb"    onclick="qTab('saved',this)">❤️ Saved (<span id="saved-cnt">0</span>)</button>
-            </div>
-
-            <!-- BROWSE -->
-            <div id="qt-browse">
-              <!-- Filter bar -->
-              <div class="flt" style="margin-bottom:14px">
-                <span id="q-chips" style="display:contents">
-                  <button class="chip on" onclick="qFilter('all',this)">All</button>
-                </span>
-                <div class="searchw" style="margin-left:auto">
-                  🔍 <input placeholder="Search quotes..." id="q-search" oninput="renderBrowse()">
-                </div>
-              </div>
-              <div id="q-browse-list"></div>
-            </div>
-
-            <!-- SAVED -->
-            <div id="qt-saved" style="display:none">
-              <div id="q-saved-list"></div>
-            </div>
-          </div>
         </div>
 
 
@@ -2034,7 +1988,7 @@ function boot(){
   setTimeout(()=>{
     const q = getDailyQuote();
     const el = document.getElementById('dash-quote-widget');
-    if(el){el.innerHTML='<div style="font-size:13px;font-style:italic;color:var(--brand);margin-bottom:6px">\"'+q.text+'\"</div><div style="font-size:12px;color:var(--tx2);direction:ltr;text-align:right;margin-bottom:8px">\"'+''+'\"</div><div style="font-size:11px;font-weight:600;color:var(--brand)">— '+q.author+'</div>';}
+    if(el){el.innerHTML='<div style="font-size:15px;font-style:italic;color:var(--brand);line-height:1.6;margin-bottom:8px">\"'+q.text+'\"</div><div style="font-size:12px;font-weight:600;color:var(--brand)">— '+q.author+'</div>';}
   }, 100);updateBdayBadge();
   ME.role==='manager'?setMode('mgr'):setMode('emp');
 }
@@ -2045,7 +1999,7 @@ function renderAll(){
 }
 
 // ════ NAVIGATION ══════════════════════════════
-const TITLES={dash:'Dashboard',shifts:'My schedule',swaps:'Swap',post:'Post Swap Request',history:'My History',brk:'Break Timer',bday:'🎂 Birthdays',gcal:'📆 Google Calendar',notes:'📋 Shift Notes',quote:'💬 Daily Quote',planner:'📅 Weekly Planner',trade:'🔄 Swap Market',mgrdash:'Manager Dashboard',approvals:'Approvals',team:'Team',reports:'Reports',addshift:'Add Shift'};
+const TITLES={dash:'Dashboard',shifts:'My schedule',swaps:'Swap',post:'Post Swap Request',history:'My History',brk:'Break Timer',bday:'🎂 Birthdays',gcal:'📆 Google Calendar',notes:'📋 Shift Notes',planner:'📅 Weekly Planner',trade:'🔄 Swap Market',mgrdash:'Manager Dashboard',approvals:'Approvals',team:'Team',reports:'Reports',addshift:'Add Shift'};
 
 function go(p){
   document.querySelectorAll('.pg').forEach(s=>s.classList.remove('on'));
@@ -2059,7 +2013,6 @@ function go(p){
   if(p==='bday')getBdayPage();
   if(p==='gcal')renderGcalPage();
   if(p==='notes')initNotesPage();
-  if(p==='quote')initQuotePage();
   if(p==='planner')initPlannerPage();
   if(p==='trade')initTradePage();
 }
@@ -2932,194 +2885,36 @@ function escHtml(str) {
 
 
 // ════════════════════════════════════════════════
-//  DAILY QUOTE SYSTEM
+//  DAILY QUOTE — one card on the dashboard
 // ════════════════════════════════════════════════
 
-// The 19 daily quotes, English with an Arabic line under it (embedded so the page needs no backend)
+// The 19 daily quotes, English only.
 const ALL_QUOTES = [
-  {id:1, text:"When we are no longer able to change a situation, we are challenged to change ourselves.", textAr:"حين نعجز عن تغيير الموقف، يصبح التحدي أن نغير أنفسنا.", author:"Viktor E. Frankl", category:"resilience"},
-  {id:2, text:"In the depths of winter, I finally learned that within me there lay an invincible summer.", textAr:"في أعماق الشتاء تعلمت أخيراً أن في داخلي صيفاً لا يقهر.", author:"Albert Camus", category:"resilience"},
-  {id:3, text:"The ultimate measure of a man is not where he stands in moments of comfort and convenience, but where he stands at times of challenge and controversy.", textAr:"المقياس الحقيقي للإنسان ليس موقفه في لحظات الراحة واليسر، بل موقفه في لحظات التحدي والخلاف.", author:"Martin Luther King Jr.", category:"resilience"},
-  {id:4, text:"Your pain is the breaking of the shell that encloses your understanding.", textAr:"ألمك هو كسر القشرة التي تحيط بفهمك.", author:"Kahlil Gibran", category:"resilience"},
-  {id:5, text:"Waste no more time arguing about what a good man should be. Be one.", textAr:"لا تضيع مزيداً من الوقت في الجدال حول ما ينبغي أن يكون عليه الإنسان الصالح. كن أنت ذلك الإنسان.", author:"Marcus Aurelius", category:"mindset"},
-  {id:6, text:"Men are disturbed not by things, but by the views which they take of them.", textAr:"لا تقلق الناس الأشياء نفسها، بل ما يعتقدونه عنها.", author:"Epictetus", category:"mindset"},
-  {id:7, text:"Be patient toward all that is unsolved in your heart and try to love the questions themselves.", textAr:"اصبر على كل ما لم يحل بعد في قلبك، وحاول أن تحب الأسئلة نفسها.", author:"Rainer Maria Rilke", category:"mindset"},
-  {id:8, text:"The unexamined life is not worth living.", textAr:"الحياة التي لا تراجع ولا تفحص لا تستحق أن تعاش.", author:"Socrates", category:"mindset"},
-  {id:9, text:"Attention is the rarest and purest form of generosity.", textAr:"الانتباه أندر أشكال الكرم وأصفاها.", author:"Simone Weil", category:"kindness"},
-  {id:10, text:"It is not that we have a short time to live, but that we waste a lot of it.", textAr:"ليست المشكلة أن حياتنا قصيرة، بل أننا نهدر الكثير منها.", author:"Seneca", category:"purpose"},
-  {id:11, text:"How wonderful it is that nobody need wait a single moment before starting to improve the world.", textAr:"كم هو رائع ألا يحتاج أحد أن ينتظر لحظة واحدة ليبدأ في تحسين العالم.", author:"Anne Frank", category:"purpose"},
-  {id:12, text:"What counts in life is not the mere fact that we have lived. It is what difference we have made to the lives of others.", textAr:"المهم في الحياة ليس مجرد أننا عشنا، بل الفرق الذي صنعناه في حياة الآخرين.", author:"Nelson Mandela", category:"purpose"},
-  {id:13, text:"The mystery of human existence lies not in just staying alive, but in finding something to live for.", textAr:"لغز الوجود الإنساني ليس في أن يبقى المرء حياً فحسب، بل في أن يجد ما يعيش من أجله.", author:"Fyodor Dostoevsky", category:"purpose"},
-  {id:14, text:"The only ones among you who will be really happy are those who have sought and found how to serve.", textAr:"السعداء حقاً بينكم هم وحدهم الذين بحثوا عن طريق للخدمة فوجدوه.", author:"Albert Schweitzer", category:"purpose"},
-  {id:15, text:"When the souls are great, the bodies tire in pursuit of what they desire.", textAr:"وإذا كانت النفوس كباراً تعبت في مرادها الأجسام.", author:"Al-Mutanabbi", category:"purpose"},
-  {id:16, text:"Resolve comes in the measure of those who hold resolve, and generosity in the measure of the generous.", textAr:"على قدر أهل العزم تأتي العزائم، وتأتي على قدر الكرام المكارم.", author:"Al-Mutanabbi", category:"excellence"},
-  {id:17, text:"Every person's worth is what they do well.", textAr:"قيمة كل امرئ ما يحسنه.", author:"Ali ibn Abi Talib", category:"excellence"},
-  {id:18, text:"Work is love made visible.", textAr:"العمل هو الحب حين يصبح مرئياً.", author:"Kahlil Gibran", category:"passion"},
-  {id:19, text:"It is only with the heart that one can see rightly; what is essential is invisible to the eye.", textAr:"لا يرى المرء الأشياء على حقيقتها إلا بالقلب؛ فالجوهر لا تراه العين.", author:"Antoine de Saint-Exupery", category:"kindness"}
+  {id:1, text:"When we are no longer able to change a situation, we are challenged to change ourselves.", author:"Viktor E. Frankl", category:"resilience"},
+  {id:2, text:"In the depths of winter, I finally learned that within me there lay an invincible summer.", author:"Albert Camus", category:"resilience"},
+  {id:3, text:"The ultimate measure of a man is not where he stands in moments of comfort and convenience, but where he stands at times of challenge and controversy.", author:"Martin Luther King Jr.", category:"resilience"},
+  {id:4, text:"Your pain is the breaking of the shell that encloses your understanding.", author:"Kahlil Gibran", category:"resilience"},
+  {id:5, text:"Waste no more time arguing about what a good man should be. Be one.", author:"Marcus Aurelius", category:"mindset"},
+  {id:6, text:"Men are disturbed not by things, but by the views which they take of them.", author:"Epictetus", category:"mindset"},
+  {id:7, text:"Be patient toward all that is unsolved in your heart and try to love the questions themselves.", author:"Rainer Maria Rilke", category:"mindset"},
+  {id:8, text:"The unexamined life is not worth living.", author:"Socrates", category:"mindset"},
+  {id:9, text:"Attention is the rarest and purest form of generosity.", author:"Simone Weil", category:"kindness"},
+  {id:10, text:"It is not that we have a short time to live, but that we waste a lot of it.", author:"Seneca", category:"purpose"},
+  {id:11, text:"How wonderful it is that nobody need wait a single moment before starting to improve the world.", author:"Anne Frank", category:"purpose"},
+  {id:12, text:"What counts in life is not the mere fact that we have lived. It is what difference we have made to the lives of others.", author:"Nelson Mandela", category:"purpose"},
+  {id:13, text:"The mystery of human existence lies not in just staying alive, but in finding something to live for.", author:"Fyodor Dostoevsky", category:"purpose"},
+  {id:14, text:"The only ones among you who will be really happy are those who have sought and found how to serve.", author:"Albert Schweitzer", category:"purpose"},
+  {id:15, text:"When the souls are great, the bodies tire in pursuit of what they desire.", author:"Al-Mutanabbi", category:"purpose"},
+  {id:16, text:"Resolve comes in the measure of those who hold resolve, and generosity in the measure of the generous.", author:"Al-Mutanabbi", category:"excellence"},
+  {id:17, text:"Every person's worth is what they do well.", author:"Ali ibn Abi Talib", category:"excellence"},
+  {id:18, text:"Work is love made visible.", author:"Kahlil Gibran", category:"passion"},
+  {id:19, text:"It is only with the heart that one can see rightly; what is essential is invisible to the eye.", author:"Antoine de Saint-Exupery", category:"kindness"}
 ];
-
-// State
-let savedQuoteIds = new Set([3, 8, 15]); // demo: pre-saved 3 quotes
-let qFilterCat  = 'all';
-let qCurrentTab = 'browse';
-let currentDailyQuote = null;
-
-const CAT_ICONS = {
-  motivation:'💪', healthcare:'🏥', teamwork:'🤝', positivity:'☀️',
-  resilience:'🔥', kindness:'💛', confidence:'💎', mindset:'🧠',
-  passion:'❤️', purpose:'🌟', excellence:'⭐', health:'🌿'
-};
 
 function getDailyQuote() {
   const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(),0,0)) / 86400000);
   return ALL_QUOTES[dayOfYear % ALL_QUOTES.length];
 }
-
-function initQuotePage() {
-  currentDailyQuote = getDailyQuote();
-  renderDailyCard(currentDailyQuote);
-  renderBrowse();
-  renderSaved();
-}
-
-function renderDailyCard(q) {
-  const isSaved = savedQuoteIds.has(q.id);
-  document.getElementById('qcard-main').innerHTML = `
-    <div class="qcard cat-${q.category}">
-      <div class="qcard-daily-label">
-        ✨ Quote of the Day — ${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}
-      </div>
-      <div class="qcard-quote">"${q.text}"</div>
-      ${q.textAr ? `<div class="qcard-quote-ar" dir="rtl" lang="ar">${q.textAr}</div>` : ''}
-      <div class="qcard-author">— ${q.author}</div>
-      <div style="margin-top:4px">
-        <span class="qcard-cat">${CAT_ICONS[q.category]||'💬'} ${q.category}</span>
-      </div>
-      <div class="qcard-actions">
-        <button class="qcard-save-btn ${isSaved?'saved':''}" id="daily-save-btn" onclick="toggleSaveQuote(${q.id},true)">
-          ${isSaved?'❤️ Saved':'🤍 Save'}
-        </button>
-        <button class="qcard-share-btn" onclick="shareQuote(${q.id})">📋 Copy</button>
-        <button class="btn btn-sm" onclick="randomQuote()" style="margin-left:auto">🎲 Random</button>
-      </div>
-    </div>`;
-}
-
-function randomQuote() {
-  const q = ALL_QUOTES[Math.floor(Math.random() * ALL_QUOTES.length)];
-  currentDailyQuote = q;
-  const card = document.getElementById('qcard-main');
-  card.style.opacity = '0'; card.style.transform = 'translateY(8px)';
-  card.style.transition = 'all .25s ease';
-  setTimeout(() => {
-    renderDailyCard(q);
-    const newCard = document.getElementById('qcard-main');
-    newCard.style.opacity = '0'; newCard.style.transform = 'translateY(8px)';
-    newCard.style.transition = 'all .3s ease';
-    requestAnimationFrame(() => {
-      newCard.style.opacity = '1'; newCard.style.transform = 'translateY(0)';
-    });
-  }, 200);
-}
-
-function toggleSaveQuote(id, fromDailyCard) {
-  if (savedQuoteIds.has(id)) {
-    savedQuoteIds.delete(id);
-    toast('info', '🤍 Removed from saved quotes');
-  } else {
-    savedQuoteIds.add(id);
-    toast('success', '❤️ Quote saved to your favourites!');
-  }
-  // Update saved count badge
-  document.getElementById('saved-cnt').textContent = savedQuoteIds.size;
-  // Re-render
-  if (fromDailyCard && currentDailyQuote?.id === id) renderDailyCard(currentDailyQuote);
-  renderBrowse();
-  renderSaved();
-}
-
-function shareQuote(id) {
-  const q = ALL_QUOTES.find(x => x.id === id);
-  if (!q) return;
-  const text = `"${q.text}" — ${q.author}\n\n${q.textAr||''}\n\n— Nextcare Shift Swap`;
-  navigator.clipboard?.writeText(text).then(() => toast('success','📋 Quote copied to clipboard!'))
-    .catch(() => toast('info','📋 Copy: '+q.text.slice(0,40)+'...'));
-}
-
-function renderQuoteChips() {
-  const box = document.getElementById('q-chips');
-  if (!box) return;
-  const cats = [...new Set(ALL_QUOTES.map(x => x.category))];
-  box.innerHTML = `<button class="chip ${qFilterCat==='all'?'on':''}" onclick="qFilter('all',this)">All</button>` +
-    cats.map(c => `<button class="chip ${qFilterCat===c?'on':''}" onclick="qFilter('${c}',this)">${CAT_ICONS[c]||'💬'} ${c[0].toUpperCase()+c.slice(1)}</button>`).join('');
-}
-
-function renderBrowse() {
-  renderQuoteChips();
-  const q   = (document.getElementById('q-search')?.value||'').toLowerCase();
-  let list  = ALL_QUOTES;
-  if (qFilterCat !== 'all') list = list.filter(x => x.category === qFilterCat);
-  if (q) list = list.filter(x => x.text.toLowerCase().includes(q) || x.textAr.includes(q) || x.author.toLowerCase().includes(q));
-
-  const el = document.getElementById('q-browse-list');
-  if (!list.length) {
-    el.innerHTML = '<div class="empty"><div class="ei">💬</div><p>No quotes match your filter</p></div>';
-    return;
-  }
-  el.innerHTML = '<div style="padding:0 4px">' + list.map((q,i) => `
-    <div class="q-item">
-      <div class="q-item-num">${CAT_ICONS[q.category]||'💬'}</div>
-      <div class="q-item-body">
-        <div class="q-item-text">"${q.text}"</div>
-        ${q.textAr ? `<div class="q-item-ar" dir="rtl" lang="ar">${q.textAr}</div>` : ''}
-        <div class="q-item-author">— ${q.author} <span class="qcard-cat" style="margin-left:6px">${q.category}</span></div>
-      </div>
-      <button class="q-item-save ${savedQuoteIds.has(q.id)?'saved':''}" onclick="toggleSaveQuote(${q.id},false)" title="${savedQuoteIds.has(q.id)?'Remove from saved':'Save quote'}">
-        ${savedQuoteIds.has(q.id)?'❤️':'🤍'}
-      </button>
-    </div>`).join('') + '</div>';
-}
-
-function renderSaved() {
-  document.getElementById('saved-cnt').textContent = savedQuoteIds.size;
-  const el = document.getElementById('q-saved-list');
-  if (!savedQuoteIds.size) {
-    el.innerHTML = '<div class="empty"><div class="ei">🤍</div><p>No saved quotes yet — tap the heart on any quote to save it</p></div>';
-    return;
-  }
-  const saved = ALL_QUOTES.filter(q => savedQuoteIds.has(q.id));
-  el.innerHTML = '<div style="padding:0 4px">' + saved.map(q => `
-    <div class="q-item">
-      <div class="q-item-num">❤️</div>
-      <div class="q-item-body">
-        <div class="q-item-text">"${q.text}"</div>
-        ${q.textAr ? `<div class="q-item-ar" dir="rtl" lang="ar">${q.textAr}</div>` : ''}
-        <div class="q-item-author">— ${q.author} <span class="qcard-cat" style="margin-left:6px">${q.category}</span></div>
-      </div>
-      <div style="display:flex;gap:6px;flex-shrink:0">
-        <button class="q-item-save saved" onclick="toggleSaveQuote(${q.id},false)" title="Remove">❤️</button>
-        <button class="qcard-share-btn" onclick="shareQuote(${q.id})" style="padding:5px 10px;font-size:11px">📋</button>
-      </div>
-    </div>`).join('') + '</div>';
-}
-
-function qFilter(cat, el) {
-  qFilterCat = cat;
-  document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
-  el.classList.add('on');
-  renderBrowse();
-}
-
-function qTab(tab, el) {
-  qCurrentTab = tab;
-  document.querySelectorAll('.pgtb').forEach(b => b.classList.remove('on'));
-  el.classList.add('on');
-  document.getElementById('qt-browse').style.display = tab === 'browse' ? 'block' : 'none';
-  document.getElementById('qt-saved').style.display  = tab === 'saved'  ? 'block' : 'none';
-  if (tab === 'saved') renderSaved();
-}
-
-
 // ════════════════════════════════════════════════
 //  SWAP TRADE MARKET
 // ════════════════════════════════════════════════
