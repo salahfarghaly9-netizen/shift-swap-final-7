@@ -88,7 +88,10 @@ const STATUS = {
   training:{cls:'neutral',label:'Training',short:'Training'},
   off:{cls:'off',label:'Day off',short:'Day off'}
 };
-const LEGEND = ['office','home','unset','leave','annual','em','sick','training','off'];
+/* the five categories he asked for always show their colour, plus the day off; anything else
+   joins the legend only when the shown week contains it */
+const LEGEND = ['office','home','leave','annual','sick','off'];
+const LEGEND_EXTRA = ['unset','em','training'];
 function entryStatus(e){
   if (!e || e.type === 'Off') return 'off';
   if (e.type === 'SickLeave') return 'sick';
@@ -151,7 +154,8 @@ function renderRoster(people){
 
   const shown = new Set(['off']);
   list.forEach(p => (p.entries||[]).forEach(e => { if (days.includes(e.date)) shown.add(entryStatus(e)); }));
-  const legend = '<div class="legend2">' + LEGEND.filter(k => shown.has(k)).map(k =>
+  const keys = LEGEND.concat(LEGEND_EXTRA.filter(k => shown.has(k)));
+  const legend = '<div class="legend2">' + keys.map(k =>
     '<span><i class="lg-' + k + '"></i>' + STATUS[k].short + '</span>').join('') + '</div>';
 
   host.innerHTML = bar + stale +
