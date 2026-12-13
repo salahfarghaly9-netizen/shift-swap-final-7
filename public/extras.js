@@ -406,6 +406,47 @@
     setTimeout(showTour, 1200);
   }
 
+  /* ── Your record: plain private counts ─────────────────────────────── */
+  function recordLine(r) {
+    return '<div class="x-grid">' +
+      '<div class="x-stat"><span>Swaps completed</span><b>' + r.swapsCompleted + '</b></div>' +
+      '<div class="x-stat"><span>Hours you gave</span><b>' + r.hoursGiven + '</b></div>' +
+      '<div class="x-stat"><span>Hours you took</span><b>' + r.hoursTaken + '</b></div>' +
+      '<div class="x-stat"><span>Offers posted</span><b>' + r.offersPosted + '</b></div>' +
+      '</div>';
+  }
+  async function myRecordCard(containerId) {
+    if (!real()) return;
+    var box = document.getElementById(containerId);
+    if (!box || document.getElementById('x-rec-card')) return;
+    try {
+      var d = await api('/record/me');
+      if (document.getElementById('x-rec-card')) return;
+      box.insertAdjacentHTML('beforeend',
+        '<section class="x-card" id="x-rec-card">' +
+        '<div class="x-head"><h3>Your record</h3><span class="x-pill">Private to you</span></div>' +
+        recordLine(d.record) +
+        '<p class="x-muted">Plain counts of the swaps you actually completed. No score, no ranking, and leave or declined offers are never counted against you.</p></section>');
+    } catch (e) {}
+  }
+  async function teamRecordCard(containerId) {
+    if (!real() || !isManager()) return;
+    var box = document.getElementById(containerId);
+    if (!box || document.getElementById('x-trec-card')) return;
+    try {
+      var d = await api('/record/team');
+      if (document.getElementById('x-trec-card')) return;
+      var rows = d.people.map(function (p) {
+        return '<tr><td>' + esc(p.name) + '</td><td>' + p.swapsCompleted + '</td><td>' + p.hoursGiven + '</td><td>' + p.hoursTaken + '</td></tr>';
+      }).join('');
+      box.insertAdjacentHTML('beforeend',
+        '<section class="x-card" id="x-trec-card">' +
+        '<div class="x-head"><h3>Team record</h3><span class="x-pill">Plain counts</span></div>' +
+        '<p class="x-muted">Who completed swaps and how many hours moved, in name order. No scores, no ranking, no strikes: leave and declined offers are not counted.</p>' +
+        '<div class="preview-scroll"><table class="tbl"><thead><tr><th>Person</th><th>Swaps</th><th>Hours given</th><th>Hours taken</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>');
+    } catch (e) {}
+  }
+
   /* ── Diagnostics (read-only, manager only) ─────────────────────────── */
   async function diagnosticsCard(containerId) {
     if (!real() || !isManager()) return;
@@ -612,8 +653,8 @@
     if (!real()) return;
     await ensureMe();
     if (p === 'dash' || p === 'mgrdash') { refreshOnNow('pg-' + p); lastOnNow = Date.now(); }
-    if (p === 'reports') { exportCard('pg-reports'); summaryCard('pg-reports'); loadSummary(false); diagnosticsCard('pg-reports'); }
-    if (p === 'shifts') { myWeekButton('pg-shifts'); absenceCard('pg-shifts'); }
+    if (p === 'reports') { exportCard('pg-reports'); summaryCard('pg-reports'); loadSummary(false); teamRecordCard('pg-reports'); diagnosticsCard('pg-reports'); }
+    if (p === 'shifts') { myWeekButton('pg-shifts'); absenceCard('pg-shifts'); myRecordCard('pg-shifts'); }
     if (p === 'email') mailCard();
     if (p === 'addshift') weekTemplatesCard('pg-addshift');
   }
