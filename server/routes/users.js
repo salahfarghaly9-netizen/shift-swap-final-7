@@ -12,7 +12,8 @@ router.use(protect);
 // Team birthdays: day and month only, no year, so nobody's age is exposed.
 router.get('/birthdays', async (req, res) => {
   try {
-    const users = await User.find({ membership:'approved', isActive:true, birthday:{ $nin:['', null] } })
+    /* Only birthdays the person has chosen to show, plus their own. */
+    const users = await User.find({ membership:'approved', isActive:true, birthdayVisible:true, birthday:{ $nin:['', null] } })
       .select('name department birthday').sort({ name:1 }).limit(300);
     const list = users.map(u=>({
       id:u._id, name:u.name, department:u.department,
@@ -22,9 +23,13 @@ router.get('/birthdays', async (req, res) => {
     const mine = String(req.user.birthday || '');
     if (mine && !list.some(x=>String(x.id)===String(req.user._id))) {
       list.push({ id:req.user._id, name:req.user.name, department:req.user.department,
-        month:Number(mine.slice(5,7)), day:Number(mine.slice(8,10)) });
+        month:Number(mine.slice(5,7)), day:Number(mine.slice(8,10)), you:true });
     }
-    res.json({ success:true, count:list.length, birthdays:list });
+    /* Today, in Cairo time, so the dashboard line matches the shift times. */
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone:'Africa/Cairo', month:'2-digit', day:'2-digit' })
+      .formatToParts(new Date()).map(x=>[x.type,x.value]));
+    const today = list.filter(x=>x.month===Number(parts.month) && x.day===Number(parts.day));
+    res.json({ success:true, count:list.length, birthdays:list, today, mine:{ birthday: mine, visible: !!req.user.birthdayVisible } });
   } catch(err) { res.status(500).json({success:false,message:err.message}); }
 });
 // A person sets their own birthday. Empty string clears it.
@@ -36,11 +41,28 @@ router.patch('/me/birthday', async (req, res) => {
       const d = new Date(raw + 'T00:00:00');
       if (isNaN(d.getTime()) || d.getFullYear() < 1900 || d > new Date()) return res.status(400).json({success:false,message:'That date is not valid.'});
     }
-    const user = await User.findByIdAndUpdate(req.user._id, { birthday: raw }, { new:true });
+    const patch = { birthday: raw };
+    if (typeof req.body.visible === 'boolean') patch.birthdayVisible = raw ? req.body.visible : false;
+    const user = await User.findByIdAndUpdate(req.user._id, patch, { new:true });
     if (!user) return res.status(404).json({success:false,message:'User not found'});
-    res.json({ success:true, birthday: user.birthday || '' });
+    res.json({ success:true, birthday: user.birthday || '', visible: !!user.birthdayVisible });
   } catch(err) { res.status(500).json({success:false,message:err.message}); }
 });
+/* Wish someone a happy birthday. One per sender per person per day. */
+router.post('/birthdays/:id/wish', async (req, res) => {
+  try {
+    if (String(req.params.id) === String(req.user._id)) return res.status(400).json({success:false,message:'It is your birthday - enjoy it.'});
+    const person = await User.findOne({ _id: req.params.id, isActive: true, birthdayVisible: true }).select('name').lean();
+    if (!person) return res.status(404).json({success:false,message:'That person is not in the birthday list.'});
+    const day = new Date().toISOString().slice(0,10);
+    const note = await require('../services/notificationService').notify(
+      person._id, 'birthday_wish', 'Happy birthday!',
+      req.user.name + ' wished you a happy birthday.', null, null, 'birthday:' + person._id + ':' + req.user._id + ':' + day);
+    if (!note) return res.json({ success:true, already:true, message:'You already wished them today.' });
+    res.json({ success:true, wished: person.name });
+  } catch(err) { res.status(500).json({success:false,message:err.message}); }
+});
+
 router.get('/', async (req, res) => {
   try {
     if(req.user.role!=='manager')return res.status(403).json({success:false,message:'Staff directory is restricted to managers.'});
