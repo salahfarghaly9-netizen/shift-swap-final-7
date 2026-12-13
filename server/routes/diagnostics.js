@@ -39,4 +39,30 @@ router.get('/accounts', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* Send one test notification to the signed-in person's own devices only.
+   Returns what the push service said, so "did it arrive" is not a guess. */
+router.post('/test-push', async (req, res, next) => {
+  try {
+    const User = require('../models/User');
+    const webpush = require('web-push');
+    const service = require('../services/notificationService');
+    const me = await User.findById(req.user._id).select('+pushSubscriptions').lean();
+    const subs = (me && me.pushSubscriptions) || [];
+    if (!subs.length) return res.json({ success: true, sent: 0, message: 'No device notification subscription is saved for this account.' });
+    await service.pushKeys();
+    const title = 'Systo test notification';
+    const body = 'If you can see this on your phone, device notifications are working.';
+    const results = [];
+    for (const sub of subs) {
+      try {
+        const r = await webpush.sendNotification(sub, JSON.stringify({ title, body, url: '/' }), { TTL: 600 });
+        results.push({ endpointHost: new URL(sub.endpoint).host, accepted: true, statusCode: r && r.statusCode });
+      } catch (e) {
+        results.push({ endpointHost: (() => { try { return new URL(sub.endpoint).host; } catch (_) { return 'unknown'; } })(), accepted: false, statusCode: e.statusCode || null, error: String(e.message || '').slice(0, 160) });
+      }
+    }
+    res.json({ success: true, sent: results.length, title, body, results });
+  } catch (e) { next(e); }
+});
+
 module.exports = router;
