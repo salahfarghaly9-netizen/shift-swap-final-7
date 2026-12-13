@@ -7,6 +7,8 @@ const passwordResetSchema = new mongoose.Schema({
   tokenHash: { type: String, required: true, unique: true, index: true },
   expiresAt: { type: Date, required: true },
   usedAt:    { type: Date, default: null },
+  mailSent:  { type: Boolean, default: null },
+  mailError: { type: String, default: null },
   requestedIp: { type: String, default: null }
 }, { timestamps: true });
 
