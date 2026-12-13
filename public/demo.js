@@ -9,7 +9,7 @@ const isoOf = d => d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUT
 function startOfWeek(){
   const n = new Date();
   const d = new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()));
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay()+6)%7));
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
   return d;
 }
 const addD = (d,n) => { const x = new Date(d.getTime()); x.setUTCDate(x.getUTCDate()+n); return x; };
