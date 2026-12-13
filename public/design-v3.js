@@ -846,6 +846,12 @@ else window.addEventListener('load', () => setTimeout(install, 400));
       if ((p && HIDE.indexOf(p) >= 0) || injectedTeamSchedule || injectedEmail || managerDupe) el.style.display = 'none';
       else el.style.display = '';
     });
+    /* An old collapsible whose items all moved away should not sit there empty. */
+    document.querySelectorAll('#sb .nav details').forEach(function (d) {
+      if (d.classList.contains('navmore')) return;
+      var any = Array.prototype.some.call(d.querySelectorAll('.ni'), function (b) { return b.style.display !== 'none'; });
+      d.style.display = any ? '' : 'none';
+    });
   }
   function markDrawer() {
     var cur = document.querySelector('.pg.on');
