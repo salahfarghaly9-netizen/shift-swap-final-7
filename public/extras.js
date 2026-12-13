@@ -406,6 +406,101 @@
     setTimeout(showTour, 1200);
   }
 
+  /* ── Week templates ────────────────────────────────────────────────── */
+  function sundayOf(dateStr) {
+    var d = dateStr ? new Date(dateStr + 'T00:00:00Z') : new Date();
+    d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+    return d.toISOString().slice(0, 10);
+  }
+  function nextSunday() {
+    var d = new Date(sundayOf(new Date().toISOString().slice(0, 10)) + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + 7);
+    return d.toISOString().slice(0, 10);
+  }
+  async function weekTemplatesCard(containerId) {
+    if (!real() || !isManager()) return;
+    var box = document.getElementById(containerId);
+    if (!box || document.getElementById('x-wt-card')) return;
+    var html = '<section class="x-card" id="x-wt-card">' +
+      '<div class="x-head"><h3>Week templates</h3><span class="x-pill">Reuse a normal week</span></div>' +
+      '<p class="x-muted">Save a week you already built as a template, then put the same pattern on a later week. Nothing already in the target week is overwritten, and only the people whose own schedule changes are told.</p>' +
+      '<div class="x-row"><input class="x-inp" id="x-wt-name" placeholder="Name, e.g. Normal week"><input class="x-inp" type="date" id="x-wt-source" value="' + sundayOf(new Date().toISOString().slice(0, 10)) + '"><button class="x-btn" onclick="xSaveTemplate()">Save this week</button></div>' +
+      '<p class="x-muted">The date is any day of the week you want to save; it is read as that week starting Sunday.</p>' +
+      '<p class="x-muted" id="x-wt-msg"></p><div id="x-wt-list"></div></section>';
+    var studio = box.querySelector('#import-studio');
+    if (studio) studio.insertAdjacentHTML('afterend', html); else box.insertAdjacentHTML('beforeend', html);
+    await loadWeekTemplates();
+  }
+  async function loadWeekTemplates() {
+    var list = document.getElementById('x-wt-list'); if (!list) return;
+    try {
+      var d = await api('/week-templates');
+      if (!d.templates.length) { list.innerHTML = '<p class="x-muted">No templates saved yet.</p>'; return; }
+      list.innerHTML = d.templates.map(function (t) {
+        var target = 'x-wt-target-' + t._id, prev = 'x-wt-prev-' + t._id, apply = 'x-wt-apply-' + t._id;
+        return '<div class="x-person-row"><div class="x-row" style="justify-content:space-between"><div><b>' + esc(t.name) + '</b><br><small>' +
+          esc(t.people) + ' people · ' + esc(t.entries) + ' entries · saved from the week of ' + esc(t.sourceWeek || '') + '</small></div>' +
+          '<button class="x-btn ghost" onclick="xDeleteTemplate(\'' + t._id + '\')">Delete</button></div>' +
+          '<div class="x-row" style="margin-top:8px"><input class="x-inp" type="date" id="' + target + '" value="' + nextSunday() + '">' +
+          '<button class="x-btn ghost" onclick="xPreviewTemplate(\'' + t._id + '\')">Check this week</button>' +
+          '<button class="x-btn" id="' + apply + '" style="display:none" onclick="xApplyTemplate(\'' + t._id + '\')">Add them</button></div>' +
+          '<p class="x-muted" id="' + prev + '"></p></div>';
+      }).join('');
+    } catch (e) { list.innerHTML = '<p class="x-muted">' + esc(e.message) + '</p>'; }
+  }
+  function weekOfInput(id) {
+    var v = document.getElementById(id); if (!v || !v.value) return '';
+    return sundayOf(v.value);
+  }
+  function previewText(p) {
+    var bits = [p.added + (p.added === 1 ? ' entry would be added' : ' entries would be added') + ' for ' + p.people + (p.people === 1 ? ' person' : ' people')];
+    if (p.skipped) bits.push(p.skipped + ' already there, left alone');
+    if (p.missing) bits.push(p.missing + ' for people no longer on the roster, skipped');
+    return bits.join('. ') + '.';
+  }
+  window.xSaveTemplate = async function () {
+    var msg = document.getElementById('x-wt-msg');
+    try {
+      var name = document.getElementById('x-wt-name').value.trim();
+      var week = weekOfInput('x-wt-source');
+      if (!week) throw new Error('Choose a week to save.');
+      var d = await api('/week-templates', { method: 'POST', body: JSON.stringify({ name: name, week: week }) });
+      document.getElementById('x-wt-name').value = '';
+      if (msg) msg.textContent = 'Saved "' + d.template.name + '": ' + d.template.people + ' people, ' + d.template.entries + ' entries.';
+      toast('success', 'Template saved');
+      await loadWeekTemplates();
+    } catch (e) { if (msg) msg.textContent = e.message; toast('error', e.message); }
+  };
+  window.xPreviewTemplate = async function (id) {
+    var out = document.getElementById('x-wt-prev-' + id);
+    try {
+      var week = weekOfInput('x-wt-target-' + id);
+      if (!week) throw new Error('Choose the week you want to fill.');
+      var d = await api('/week-templates/' + id + '/preview', { method: 'POST', body: JSON.stringify({ week: week }) });
+      if (out) out.textContent = previewText(d.preview) + ' Week starting ' + week + '.';
+      var btn = document.getElementById('x-wt-apply-' + id);
+      if (btn) btn.style.display = d.preview.added ? '' : 'none';
+    } catch (e) { if (out) out.textContent = e.message; }
+  };
+  window.xApplyTemplate = async function (id) {
+    var out = document.getElementById('x-wt-prev-' + id);
+    try {
+      var week = weekOfInput('x-wt-target-' + id);
+      var d = await api('/week-templates/' + id + '/apply', { method: 'POST', body: JSON.stringify({ week: week }) });
+      var r = d.result;
+      var line = 'Added ' + r.added + ' entries for ' + r.people + (r.people === 1 ? ' person' : ' people') + '.';
+      if (r.skipped) line += ' ' + r.skipped + ' left alone because that day was already filled.';
+      line += r.notified ? ' ' + r.notified + (r.notified === 1 ? ' person was' : ' people were') + ' told their schedule changed.' : ' Nobody\'s schedule changed, so no notice was sent.';
+      if (out) out.textContent = line;
+      var msg = document.getElementById('x-wt-msg'); if (msg) msg.textContent = line;
+      toast('success', 'Template applied');
+    } catch (e) { if (out) out.textContent = e.message; toast('error', e.message); }
+  };
+  window.xDeleteTemplate = async function (id) {
+    try { await api('/week-templates/' + id, { method: 'DELETE' }); await loadWeekTemplates(); toast('info', 'Template removed'); }
+    catch (e) { toast('error', e.message); }
+  };
+
   /* ── Page hooks ────────────────────────────────────────────────────── */
   var lastOnNow = 0;
   async function onPage(p) {
@@ -415,6 +510,7 @@
     if (p === 'reports') { exportCard('pg-reports'); summaryCard('pg-reports'); loadSummary(false); }
     if (p === 'shifts') myWeekButton('pg-shifts');
     if (p === 'email') mailCard();
+    if (p === 'addshift') weekTemplatesCard('pg-addshift');
   }
 
   function hookBoot() {
