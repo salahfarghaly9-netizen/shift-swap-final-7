@@ -821,7 +821,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
      to remove stay out, and the ones now in the top group are not repeated. */
   function applyDrawer() {
     document.querySelectorAll('#sb .nav .ni').forEach(function (el) {
-      if (el.closest('#v3-morebox')) return;
+      if (el.hasAttribute('data-more') || el.closest('#v3-morebox')) return;
       var p = el.getAttribute('data-p');
       var injectedTeamSchedule = !p && /Team schedule/.test(el.textContent || '');
       if ((p && HIDE.indexOf(p) >= 0) || injectedTeamSchedule) el.style.display = 'none';
@@ -832,6 +832,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     var cur = document.querySelector('.pg.on');
     var p = cur && cur.id ? cur.id.replace(/^pg-/, '') : '';
     if (p === 'mgrdash') p = 'dash';
+    document.querySelectorAll('#v3-morebox button').forEach(function (b) { if (b.style.display === 'none') b.style.display = ''; });
     document.querySelectorAll('#v3-morebox button[data-more]').forEach(function (b) {
       b.classList.toggle('on', b.dataset.more === p);
     });
