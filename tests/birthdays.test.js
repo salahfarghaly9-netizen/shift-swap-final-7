@@ -42,6 +42,19 @@ const mongoose=require('mongoose');const request=require('supertest');const jwt=
  r=await request(app).post('/api/users/birthdays/'+alpha.id+'/wish').set(auth(2)).send({});
  assert.equal(r.body.already,true,'a second wish the same day is refused');
  assert.equal((await Notification.find({type:'birthday_wish'}).lean()).length,1);
+ // the second greeting choice sends different words
+ r=await request(app).post('/api/users/birthdays/'+alpha.id+'/wish').set(auth(0)).send({style:'warm'});
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ const warm=await Notification.findOne({user:users[1]._id,type:'birthday_wish',message:/great year ahead/}).lean();
+ assert.ok(warm,'the warm greeting is a different message');
+ // and the manager sees how many went out this month, with no names
+ r=await request(app).get('/api/users/birthdays/summary').set(auth(0));
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ assert.equal(r.body.count,2,'two greetings this month');
+ assert.ok(!JSON.stringify(r.body).match(/Officer|Example/),'no names in the count');
+ r=await request(app).get('/api/users/birthdays/summary').set(auth(1));
+ assert.equal(r.status,403,'only the manager sees the count');
+
  // wishing yourself is pointless
  r=await request(app).post('/api/users/birthdays/'+alpha.id+'/wish').set(auth(1)).send({});
  assert.equal(r.status,400);
