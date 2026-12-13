@@ -22,7 +22,7 @@ let SEL = null;
 function weekDays(){
   const base = (typeof WEEK === 'string' && WEEK) ? new Date(WEEK + 'T00:00:00') : (() => {
     const n = new Date(); const d = new Date(n.getFullYear(), n.getMonth(), n.getDate());
-    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d;
+    d.setDate(d.getDate() - d.getDay()); return d;
   })();
   return Array.from({length:7}, (_, i) => { const d = new Date(base.getTime()); d.setDate(d.getDate() + i); return d; });
 }
