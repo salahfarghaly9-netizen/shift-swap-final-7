@@ -49,7 +49,7 @@ router.get('/push', async (req, res, next) => {
     const filter = q ? { $or: [{ name: new RegExp(safe, 'i') }, { email: new RegExp(safe, 'i') }] } : {};
     const users = await User.find(filter).select('+pushSubscriptions').limit(10).lean();
     const accounts = users.map(u => ({
-      name: u.name, email: mask(u.email), role: u.role,
+      id: String(u._id), name: u.name, email: mask(u.email), role: u.role,
       subscriptions: ((u.pushSubscriptions || [])).map(sub => {
         let host = 'unknown';
         try { host = new URL(sub.endpoint).host; } catch (_) {}
@@ -67,7 +67,11 @@ router.post('/test-push', async (req, res, next) => {
     const User = require('../models/User');
     const webpush = require('web-push');
     const service = require('../services/notificationService');
-    const me = await User.findById(req.user._id).select('+pushSubscriptions').lean();
+    /* a manager may target one account on purpose (used to prove a person's own
+       device); everyone else can only test their own */
+    const target = req.body && req.body.userId ? String(req.body.userId) : String(req.user._id);
+    if (target !== String(req.user._id) && req.user.role !== 'manager') return res.status(403).json({ success: false, message: 'You can only test your own devices.' });
+    const me = await User.findById(target).select('+pushSubscriptions name').lean();
     const subs = (me && me.pushSubscriptions) || [];
     if (!subs.length) return res.json({ success: true, sent: 0, message: 'No device notification subscription is saved for this account.' });
     await service.pushKeys();
@@ -82,7 +86,7 @@ router.post('/test-push', async (req, res, next) => {
         results.push({ endpointHost: (() => { try { return new URL(sub.endpoint).host; } catch (_) { return 'unknown'; } })(), accepted: false, statusCode: e.statusCode || null, error: String(e.message || '').slice(0, 160) });
       }
     }
-    res.json({ success: true, sent: results.length, title, body, results });
+    res.json({ success: true, target: me ? me.name : null, sent: results.length, title, body, results });
   } catch (e) { next(e); }
 });
 
