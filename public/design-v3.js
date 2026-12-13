@@ -889,7 +889,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     if (more) more.remove();
     /* Approvals is a manager screen; an employee has nothing to approve. */
     var ap = tabs.querySelector('[data-go="approvals"]');
-    if (ap) ap.style.display = isManager() ? '' : 'none';
+    if (ap) ap.style.display = (isManager() && !(typeof MODE !== 'undefined' && MODE === 'emp')) ? '' : 'none';
     tabs.querySelectorAll('.v3-tab').forEach(function (b) {
       if (['shifts', 'teamroster', 'swaps', 'approvals'].indexOf(b.dataset.go) < 0) b.remove();
     });
