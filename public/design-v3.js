@@ -540,8 +540,13 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     var dept=(typeof ME!=='undefined'&&ME&&ME.dept)?ME.dept:'';
     x.fillStyle='#6B7C77'; x.font='400 26px -apple-system,Segoe UI,Roboto,sans-serif';
     x.fillText((who?(who+' · '):'')+(dept?dept+' · ':'')+mon.getDate()+' '+MON[mon.getMonth()]+' – '+sun.getDate()+' '+MON[sun.getMonth()]+' '+sun.getFullYear(), 64, 218);
-    x.fillStyle='#0F766E'; x.font='600 26px -apple-system,Segoe UI,Roboto,sans-serif';
-    x.fillText(shifts+' shifts · '+Math.round(total*10)/10+' h', 64, 262);
+    if(!shifts){
+      x.fillStyle='#B45309'; x.font='600 26px -apple-system,Segoe UI,Roboto,sans-serif';
+      x.fillText('No schedule linked for this week', 64, 262);
+    } else {
+      x.fillStyle='#0F766E'; x.font='600 26px -apple-system,Segoe UI,Roboto,sans-serif';
+      x.fillText(shifts+' shift'+(shifts===1?'':'s')+' · '+Math.round(total*10)/10+' h', 64, 262);
+    }
     var y=306;
     for(var i2=0;i2<7;i2++){
       var d2=new Date(mon); d2.setDate(d2.getDate()+i2);
@@ -563,7 +568,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
         x.textAlign='left';
       } else {
         x.fillStyle='#8A9A95'; x.font='600 32px -apple-system,Segoe UI,Roboto,sans-serif';
-        x.fillText('Day off', 300, y+68);
+        x.fillText('Not scheduled', 300, y+68);
       }
       y+=140;
     }
@@ -600,7 +605,11 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     if(!head||document.getElementById('share-week-btn'))return;
     var b=document.createElement('button'); b.id='share-week-btn'; b.type='button'; b.textContent='Share my week';
     b.style.cssText='margin-top:8px;padding:10px 14px;border-radius:11px;border:1px solid #CBD5CF;background:#fff;color:#0E1F1C;font-size:13px;font-weight:600';
-    b.onclick=function(){ try{ overlay(build()); }catch(e){ if(typeof toast==='function')toast('error','Could not build the image'); } };
+    b.onclick=function(){
+      var n=(typeof MY_SH!=='undefined'&&MY_SH)?MY_SH.length:0;
+      if(!n){ if(typeof toast==='function')toast('info','No schedule linked for this week, so there is nothing to share yet.'); return; }
+      try{ overlay(build()); }catch(e){ if(typeof toast==='function')toast('error','Could not build the image'); }
+    };
     var sub=head.querySelector('.v3-sub');
     if(sub&&sub.parentNode){ sub.parentNode.appendChild(b); } else { head.appendChild(b); }
   }
