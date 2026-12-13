@@ -343,6 +343,12 @@ body {
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 24px; position: sticky; top: 0; z-index: 50;
 }
+/* The installed app draws under the iOS status bar, and a tap inside that strip
+   never reaches the page. Keep the whole top bar (and the drawer) below it. */
+@supports(padding-top: env(safe-area-inset-top)){
+  .tb { height: calc(62px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+  .sidebar { padding-top: env(safe-area-inset-top); }
+}
 .tbl2 { display: flex; align-items: center; gap: 12px; }
 .tbr  { display: flex; align-items: center; gap: 10px; }
 .pt {
@@ -3480,4 +3486,4 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); 
 <script src="/app-v2.js"></script>
 <script src="/demo.js"></script>
 </body>
-</html>
+   </html>
