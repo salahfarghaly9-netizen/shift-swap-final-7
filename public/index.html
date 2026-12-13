@@ -347,10 +347,10 @@ body {
    never reaches the page. Keep the whole top bar (and the drawer) below it. */
 @media(max-width:480px){
   .tb { padding: 0 10px; gap: 8px; }
-  .tbl2 { min-width: 0; }
+  .tbl2 { flex: 1 1 auto; min-width: 0; }
+  .tb .pt { font-size: 15px !important; line-height: 1.2; }
   .tbr { gap: 6px; flex-shrink: 0; }
   .tbr .btn-sm { padding: 6px 9px; font-size: 11.5px; }
-  .pt { font-size: 15px; }
 }
 @supports(padding-top: env(safe-area-inset-top)){
   .tb { height: calc(62px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
@@ -3493,4 +3493,4 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); 
 <script src="/app-v2.js"></script>
 <script src="/demo.js"></script>
 </body>
-   </html>
+         </html>
