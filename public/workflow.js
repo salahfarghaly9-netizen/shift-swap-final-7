@@ -28,3 +28,107 @@ const oldReload=realReload;realReload=async function(){await oldReload();try{con
 const oldRead=readN;readN=function(id,el){const n=NOTIFS.find(x=>x.id===id);oldRead(id,el);if(n?.offer){tab=(n.type==='market_approved'||n.type==='market_declined')?'mine':(n.type==='market_matched'||n.type==='market_confirm_pending')?'waiting':'available';go('swaps');loadMarket().then(()=>document.getElementById('offer-'+n.offer)?.scrollIntoView({behavior:'smooth',block:'center'}));}else if(n?.type==='shift_reminder')go('shifts');};
 setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{const id=new URLSearchParams(location.search).get('offer');if(id&&/^[a-f0-9]{24}$/.test(id)){tab='mine';go('swaps');await loadMarket();if(!document.getElementById('offer-'+id)){tab='waiting';renderCards();refreshTabs();}if(!document.getElementById('offer-'+id)){tab='available';renderCards();refreshTabs();}document.getElementById('offer-'+id)?.scrollIntoView({behavior:'smooth',block:'center'});}});
 })();
+
+/* ── Option 3: the balance card. Two big numbers, the split bar, the
+   difference, who can cover, and one button that names them. ── */
+(function () {
+  var cache = null;
+  function parse(v) { return v ? Date.parse(v) : NaN; }
+  function hrs(a, b) { var x = parse(a), y = parse(b); if (!isFinite(x) || !isFinite(y) || y <= x) return 0; return (y - x) / 3600000; }
+  function day(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' }); }
+  function hhmm(iso) { if (!iso) return ''; var d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function span(a, b) { return a && b ? hhmm(a) + ' – ' + hhmm(b) : '—'; }
+  function initials(n) { return (n || '?').split(/\s+/).slice(0, 2).map(function (w) { return w[0] || ''; }).join('').toUpperCase(); }
+  function first(n) { return (n || '').split(/\s+/)[0] || ''; }
+
+  function coverFor(dateISO) {
+    if (!cache) return null;
+    var free = cache.filter(function (p) {
+      var e = (p.entries || []).filter(function (x) { return x.date === dateISO; });
+      return !e.length || e.every(function (x) { return x.type === 'Off'; });
+    }).filter(function (p) { return !/salah elmaghrabi/i.test(p.name); });
+    free.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    return free[0] || null;
+  }
+
+  function render() {
+    var form = document.getElementById('market-form');
+    if (!form || !form.querySelector('#market-shift')) return;
+    var st = document.getElementById('market-start'), en = document.getElementById('market-end');
+    var wf = form.querySelector('.wf-option .wf-from'), wu = form.querySelector('.wf-option .wf-until');
+    if (!st || !en) return;
+    var out = hrs(st.value, en.value);
+    var back = (wf && wu) ? hrs(wf.value, wu.value) : 0;
+    var diff = back - out;
+    var total = out + back;
+    var pct = total > 0 ? Math.round(out / total * 100) : 50;
+
+    var card = document.getElementById('v3-balance');
+    if (!card) {
+      card = document.createElement('div');
+      card.id = 'v3-balance';
+      card.style.cssText = 'background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:16px;margin:0 0 12px';
+      form.insertBefore(card, form.firstChild);
+    }
+    var diffLine = diff === 0
+      ? '<span style="color:#64748b">Equal hours</span>'
+      : (diff > 0 ? '<span style="color:#0f766e">+' + diff + ' h for you</span>' : '<span style="color:#b91c1c">' + diff + ' h against you</span>');
+    var dateISO = (st.value || '').slice(0, 10);
+    var cover = coverFor(dateISO);
+    card.innerHTML =
+      '<div style="display:flex;align-items:flex-end;justify-content:space-between">' +
+        '<div style="text-align:center;flex:1">' +
+          '<div style="font-size:34px;font-weight:800;color:#b91c1c;line-height:1">' + (out || 0) + '</div>' +
+          '<div style="font-size:11px;color:#64748b;margin-top:2px">hours out</div>' +
+          '<div style="font-size:12px;font-weight:700;margin-top:6px">' + day(st.value) + '</div>' +
+          '<div style="font-size:11px;color:#64748b">' + span(st.value, en.value) + '</div>' +
+        '</div>' +
+        '<div style="font-size:22px;color:#94a3b8;padding:0 6px 26px">&#8646;</div>' +
+        '<div style="text-align:center;flex:1">' +
+          '<div style="font-size:34px;font-weight:800;color:#0f766e;line-height:1">' + (back || 0) + '</div>' +
+          '<div style="font-size:11px;color:#64748b;margin-top:2px">hours in</div>' +
+          '<div style="font-size:12px;font-weight:700;margin-top:6px">' + day(wf ? wf.value : '') + '</div>' +
+          '<div style="font-size:11px;color:#64748b">' + (wf && wu ? span(wf.value, wu.value) : 'pick a day') + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="height:6px;border-radius:99px;background:#f1f5f9;margin:14px 0 8px;overflow:hidden;display:flex">' +
+        '<div style="width:' + pct + '%;background:#f87171"></div><div style="width:' + (100 - pct) + '%;background:#2dd4bf"></div>' +
+      '</div>' +
+      '<div style="text-align:center;font-size:13px;font-weight:700">' + diffLine + '</div>' +
+      (cover ? '<div style="margin-top:12px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px">' +
+        '<span style="width:30px;height:30px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">' + initials(cover.name) + '</span>' +
+        '<div style="flex:1"><div style="font-size:13px;font-weight:700">' + cover.name + ' can cover</div>' +
+        '<div style="font-size:11px;color:#64748b">Free ' + day(st.value) + '</div></div></div>' : '') +
+      '<button type="button" id="v3-send" style="width:100%;margin-top:14px;background:#0f766e;color:#fff;border:0;border-radius:14px;padding:15px;font-size:15px;font-weight:700">' +
+        (cover ? 'Ask ' + first(cover.name) : 'Send request') + '</button>';
+
+    card.querySelector('#v3-send').onclick = function () { if (typeof postMarket === 'function') postMarket(); };
+    /* the old text-only lines are not part of this screen */
+    ['v2-eq', 'market-duration', 'market-current-hours'].forEach(function (id) {
+      var el = document.getElementById(id); if (el) el.style.display = 'none';
+    });
+    form.querySelectorAll('button.btn.bp').forEach(function (b) {
+      if (/^(Send|Agree and publish)/i.test((b.textContent || '').trim())) b.style.display = 'none';
+    });
+  }
+
+  function loadRoster() {
+    if (cache) return Promise.resolve(cache);
+    return api('/team-roster').then(function (d) { cache = d.people || []; return cache; }).catch(function () { cache = []; return cache; });
+  }
+
+  function hook() {
+    var form = document.getElementById('market-form');
+    if (!form || form.dataset.balanced) return;
+    form.dataset.balanced = '1';
+    loadRoster().then(render);
+    ['input', 'change'].forEach(function (ev) {
+      form.addEventListener(ev, function () { setTimeout(render, 30); });
+    });
+  }
+
+  var tries = 0;
+  var t = setInterval(function () {
+    tries++; hook(); if (tries > 40) clearInterval(t);
+  }, 500);
+})();
