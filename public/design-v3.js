@@ -971,3 +971,17 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   document.addEventListener('keydown', function () { setTimeout(afterNavigation, 140); });
 
 })();
+
+/* The old whole-shift request card was a flex row that collapsed into a narrow
+   column once it sat inside the collapsed section on a phone. Stack it. */
+(function () {
+  if (document.getElementById('legacy-card-fix')) return;
+  var s = document.createElement('style');
+  s.id = 'legacy-card-fix';
+  s.textContent = '#wf-legacy .ri{display:block!important;padding:12px!important}'
+    + '#wf-legacy .ri .rii{display:block!important;width:100%!important}'
+    + '#wf-legacy .ri .mode-badge{display:inline-block;margin:0 0 6px}'
+    + '#wf-legacy .ri h4,#wf-legacy .ri p{word-break:normal;overflow-wrap:anywhere}'
+    + '@media(max-width:768px){#wf-legacy .ri{display:block!important}}';
+  document.head.appendChild(s);
+})();
