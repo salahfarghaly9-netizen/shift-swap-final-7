@@ -1,0 +1,50 @@
+const assert=require('node:assert/strict');
+const crypto=require('crypto');
+const {MongoMemoryReplSet}=require('mongodb-memory-server');
+const mongoose=require('mongoose');const request=require('supertest');const jwt=require('jsonwebtoken');
+(async()=>{
+ const db=await MongoMemoryReplSet.create({replSet:{count:1}});
+ process.env.MONGODB_URI=db.getUri();process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');process.env.NODE_ENV='test';
+ const app=require('../server/index');await mongoose.connection.asPromise();
+ const User=require('../server/models/User'),Shift=require('../server/models/Shift'),Swap=require('../server/models/SwapRequest'),Notification=require('../server/models/Notification');
+ const users=await User.create(['Manager Example','Officer Alpha','Officer Beta','Officer Gamma'].map((name,i)=>({name,email:['manager','alpha','beta','gamma'][i]+'@example.com',password:crypto.randomBytes(24).toString('hex'),department:'Example team',membership:'approved',role:i?'employee':'manager'})));
+ const tokens=users.map(u=>jwt.sign({id:u._id},process.env.JWT_SECRET));const auth=i=>({Authorization:'Bearer '+tokens[i]});
+ const day=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+ const date=new Date(day+'T00:00:00Z');
+ const mine=await Shift.create({user:users[1]._id,date,startTime:'08:00',endTime:'16:00',type:'Morning',department:'Example team',workMode:'Office'});
+ // Beta is free; Gamma is already working that morning; a fourth person is on leave
+ await Shift.create({user:users[3]._id,date,startTime:'08:00',endTime:'16:00',type:'Morning',department:'Example team',workMode:'Office'});
+ const onLeave=await User.create({name:'Officer Delta',email:'delta@example.com',password:crypto.randomBytes(24).toString('hex'),department:'Example team',membership:'approved',role:'employee'});
+ await Shift.create({user:onLeave._id,date,startTime:'00:00',endTime:'00:00',type:'AnnualLeave',department:'Example team'});
+
+ let r=await request(app).get('/api/replacements/'+mine._id).set(auth(2));
+ assert.equal(r.status,403,'someone else cannot ask about my shift');
+ r=await request(app).get('/api/replacements/'+mine._id).set(auth(1));
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ const names=r.body.suggestions.map(s=>s.name);
+ assert.ok(names.includes('Officer Beta'),'the free colleague is suggested');
+ assert.ok(!names.includes('Officer Gamma'),'someone already working then is not suggested');
+ assert.ok(!names.includes('Officer Delta'),'someone on leave is not suggested');
+ assert.ok(!names.includes('Officer Alpha'),'never the person who owns the shift');
+ assert.ok(r.body.suggestions.every(s=>typeof s.hoursThisWeek==='number'));
+
+ const beta=r.body.suggestions.find(s=>s.name==='Officer Beta');
+ r=await request(app).post('/api/replacements/'+mine._id+'/ask').set(auth(2)).send({userId:beta.id});
+ assert.equal(r.status,403);
+ r=await request(app).post('/api/replacements/'+mine._id+'/ask').set(auth(1)).send({userId:beta.id});
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ assert.equal(r.body.asked,'Officer Beta');
+ const swap=await Swap.findOne({requesterShift:mine._id}).lean();
+ assert.ok(swap,'a cover request exists');
+ assert.equal(swap.mode,'Coverage');
+ const after=await Shift.findById(mine._id).lean();
+ assert.equal(after.status,'NeedsCoverage');
+ const told=await Notification.find({type:'swap_offer'}).lean();
+ assert.equal(told.length,1,'only the person asked is told');
+ assert.match(told[0].message,/asked directly to cover/);
+ assert.equal((await Notification.find({user:users[3]._id}).lean()).length,0,'the rest of the team is not bothered');
+ r=await request(app).post('/api/replacements/'+mine._id+'/ask').set(auth(1)).send({userId:beta.id});
+ assert.equal(r.status,409,'no second request for the same shift');
+ console.log('find a replacement: all checks passed');
+ await mongoose.disconnect();await db.stop();process.exit(0);
+})().catch(e=>{console.error('FAILED:',e.message);process.exit(1);});
