@@ -840,6 +840,12 @@ else window.addEventListener('load', () => setTimeout(install, 400));
 
   /* The drawer opens from a header button that is visible at every width,
      because the old menu button is hidden on phones. */
+  function openDrawer() {
+    var sb = document.getElementById('sb');
+    if (!sb) return;
+    sb.classList.add('open');
+    sb.style.display = '';
+  }
   function ensureMoreButton() {
     if (document.getElementById('v3-morebtn')) return;
     var bell = document.getElementById('nbb');
@@ -847,9 +853,13 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     var b = document.createElement('button');
     b.id = 'v3-morebtn'; b.type = 'button';
     b.setAttribute('aria-label', 'Open the More menu');
-    b.style.cssText = 'border:1px solid #d1d5db;background:#fff;border-radius:12px;padding:7px 10px;font-size:13px;font-weight:600;color:#0f766e;cursor:pointer;margin-right:6px';
+    b.style.cssText = 'border:1px solid #d1d5db;background:#fff;border-radius:12px;padding:7px 12px;min-height:40px;min-width:44px;font-size:13px;font-weight:600;color:#0f766e;cursor:pointer;margin-right:6px;touch-action:manipulation;position:relative;z-index:60';
     b.innerHTML = '\u2630 More';
-    b.onclick = function () { var sb = document.getElementById('sb'); if (sb) sb.classList.add('open'); };
+    /* Open on the first touch as well as on click, and stop the tap bubbling so
+       nothing else can swallow it. */
+    b.onpointerdown = function (e) { if (e.cancelable) e.preventDefault(); openDrawer(); };
+    b.ontouchend = function (e) { e.preventDefault(); openDrawer(); };
+    b.onclick = function (e) { e.stopPropagation(); openDrawer(); };
     bell.parentNode.insertBefore(b, bell);
   }
 
