@@ -406,6 +406,49 @@
     setTimeout(showTour, 1200);
   }
 
+  /* ── Find me a replacement ─────────────────────────────────────────── */
+  async function replacementCard(containerId) {
+    if (!real()) return;
+    var box = document.getElementById(containerId);
+    if (!box || document.getElementById('x-rep-card')) return;
+    var shifts = await upcomingShifts();
+    if (!shifts.length) return;
+    if (document.getElementById('x-rep-card')) return;
+    box.insertAdjacentHTML('beforeend',
+      '<section class="x-card" id="x-rep-card">' +
+      '<div class="x-head"><h3>Need someone for a shift?</h3><span class="x-pill">Ask one person</span></div>' +
+      '<p class="x-muted">Pick one of your shifts and Systo shows the colleagues who are actually free then, not the whole team. Asking one person is a single notification to them, not a broadcast.</p>' +
+      '<select class="x-inp" id="x-rep-shift" style="width:100%">' +
+      shifts.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.label) + '</option>'; }).join('') + '</select>' +
+      '<div class="x-row" style="margin-top:8px"><button class="x-btn" onclick="xFindReplacement()">Find someone</button></div>' +
+      '<div id="x-rep-out" style="margin-top:8px"></div></section>');
+  }
+  window.xFindReplacement = async function () {
+    var out = document.getElementById('x-rep-out');
+    var id = document.getElementById('x-rep-shift').value;
+    if (out) out.innerHTML = '<p class="x-muted">Checking who is free…</p>';
+    try {
+      var d = await api('/replacements/' + id);
+      if (!d.suggestions.length) {
+        if (out) out.innerHTML = '<p class="x-muted">Nobody in your team is free for that shift. You can still ask the manager or use the swap page to offer it to everyone.</p>';
+        return;
+      }
+      out.innerHTML = d.suggestions.map(function (s) {
+        return '<div class="x-person-row"><div class="x-row" style="justify-content:space-between;align-items:center"><div><b>' + esc(s.name) + '</b><br><small>' + s.hoursThisWeek + ' hours already this week</small></div>' +
+          '<button class="x-btn ghost" onclick="xAskReplacement(\'' + id + '\',\'' + s.id + '\',\'' + esc(s.name).replace(/'/g, '') + '\')">Ask ' + esc(s.name.split(' ')[0]) + '</button></div></div>';
+      }).join('');
+    } catch (e) { if (out) out.innerHTML = '<p class="x-muted">' + esc(e.message) + '</p>'; }
+  };
+  window.xAskReplacement = async function (shiftId, userId, name) {
+    var out = document.getElementById('x-rep-out');
+    try {
+      if (!confirm('Ask ' + name + ' to cover this shift?')) return;
+      var d = await api('/replacements/' + shiftId + '/ask', { method: 'POST', body: JSON.stringify({ userId: userId }) });
+      if (out) out.innerHTML = '<p class="x-muted">Asked ' + esc(d.asked) + '. They have one notification, and the shift is marked as needing cover.</p>';
+      toast('success', 'Asked ' + d.asked);
+    } catch (e) { if (out) out.innerHTML = '<p class="x-muted">' + esc(e.message) + '</p>'; toast('error', e.message); }
+  };
+
   /* ── Coverage map: who is on, four hours at a time ─────────────────── */
   function covColour(n) {
     if (n === 0) return '#fee2e2';
@@ -702,7 +745,7 @@
     await ensureMe();
     if (p === 'dash' || p === 'mgrdash') { refreshOnNow('pg-' + p); lastOnNow = Date.now(); }
     if (p === 'reports') { exportCard('pg-reports'); summaryCard('pg-reports'); loadSummary(false); teamRecordCard('pg-reports'); diagnosticsCard('pg-reports'); }
-    if (p === 'shifts') { myWeekButton('pg-shifts'); absenceCard('pg-shifts'); myRecordCard('pg-shifts'); }
+    if (p === 'shifts') { myWeekButton('pg-shifts'); absenceCard('pg-shifts'); replacementCard('pg-shifts'); myRecordCard('pg-shifts'); }
     if (p === 'email') mailCard();
     if (p === 'addshift') weekTemplatesCard('pg-addshift');
     if (p === 'team') coverageCard('pg-team');
