@@ -318,10 +318,23 @@ function ensureCredits() {
     sbf.innerHTML = '<strong>Systo</strong>Nextcare Medical Care<br><span style="display:inline-block;margin-top:4px;opacity:.8">Designed and developed by <a href="mailto:salahfarghaly9@gmail.com">Salah Farghaly</a></span>';
   }
   document.querySelectorAll('[id^="pg-"]').forEach(p => {
-    if (p.querySelector(':scope > .systo-credit')) return;
-    const d = document.createElement('div'); d.textContent = CREDIT;
-    creditStyle(d, 'margin-top:10px;border-top:1px solid #EDEFEA;padding-bottom:22px;');
-    p.appendChild(d);
+    let d = p.querySelector(':scope > .systo-credit');
+    if (!d) {
+      d = document.createElement('div'); d.textContent = CREDIT;
+      creditStyle(d, 'margin-top:10px;border-top:1px solid #EDEFEA;padding-bottom:22px;');
+    }
+    /* Order at the end of a page: cards first, the overtime card, then the credit line.
+       Re-appended only when the order is actually wrong, so nothing moves needlessly. */
+    const tail = [];
+    const q = p.querySelector('#dash-quote-widget-emp');
+    if (q) { const qc = q.closest('.card'); if (qc && qc.parentElement === p) tail.push(qc); }
+    const ot = p.querySelector(':scope > .scheduled-overtime');
+    if (ot) tail.push(ot);
+    tail.push(d);
+    const kids = p.children, off = kids.length - tail.length;
+    let wrong = off < 0;
+    for (let i = 0; !wrong && i < tail.length; i++) if (kids[off + i] !== tail[i]) wrong = true;
+    if (wrong) tail.forEach(el => p.appendChild(el));
   });
 }
 
@@ -425,9 +438,6 @@ function showEmployeeQuote(){
     target.id = 'dash-quote-widget-emp';
     dashboard.appendChild(copy);
   }
-  /* The overtime card belongs at the very bottom, under the quote card. */
-  const otCard = dashboard.querySelector('.card.scheduled-overtime');
-  if (otCard && otCard.nextElementSibling) dashboard.appendChild(otCard);
   if (target.textContent !== source.textContent) target.replaceChildren(...Array.from(source.childNodes, node => node.cloneNode(true)));
 }
 
