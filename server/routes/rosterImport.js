@@ -10,6 +10,7 @@ const Mapping=require('../models/OfficerMapping');
 const Person=require('../models/RosterPerson');
 const Swap=require('../models/SwapRequest');
 const {notify,push}=require('../services/notificationService');
+const {diff,notifyChanges,summary}=require('../services/scheduleChanges');
 const {parse}=require('../services/rosterParser');
 const {protect,managerOnly}=require('../middleware/auth');
 const router=express.Router();router.use(protect,managerOnly);
@@ -85,7 +86,7 @@ router.post('/preview',upload.single('file'),async(req,res)=>{try{
  res.json({success:true,importId:doc._id,existingTeamWeek,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,headerRow:p.headerRow,ready:v.rows.length,identities:(p.rosterPeople||[]).length,entries:(p.rosterPeople||[]).reduce((n2,x)=>n2+(x.entries||[]).length,0),duplicates:v.duplicates,off:p.off,skipped:p.skipped||0,errors,warnings,codes:p.codes||[],preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
  }catch(e){res.status(400).json({success:false,message:e.message});}});
 router.post('/:id/commit',async(req,res)=>{
- const session=await mongoose.startSession();let count=0,duplicates=0,identities=0,identityEntries=0;
+ const session=await mongoose.startSession();let count=0,duplicates=0,identities=0,identityEntries=0;const notices=[];
  try{await session.withTransaction(async()=>{
  const doc=await RosterImport.findOne({_id:req.params.id,manager:req.user._id}).session(session);
  if(!doc)throw new Error('Preview expired or not found. Upload again.');
@@ -98,11 +99,19 @@ router.post('/:id/commit',async(req,res)=>{
   const snapshots=[];
   for(const {existing,entries} of checked){
    if(!entries.length)continue;
+   const before=(existing.entries||[]).map(e=>({date:e.date,startTime:e.startTime,endTime:e.endTime,type:e.type}));
    const added=entries.map(entry=>existing.entries.create(entry));
    existing.entries.push(...added);
    await existing.save({session});
    snapshots.push({person:existing._id,entries:added.map(e=>({id:e._id,key:rosterEntryKey(e)}))});
    identityEntries+=added.length;identities++;
+   /* Only a person whose own schedule actually changed hears about it, and only
+      when the roster is what they see (no separate shift records of their own). */
+   if(existing.linkedUser&&!await Shift.exists({user:existing.linkedUser}).session(session)){
+    const after=before.concat(entries.map(e=>({date:e.date,startTime:e.startTime,endTime:e.endTime,type:e.type})));
+    const changes=diff(before,after);
+    if(changes.length){await notifyChanges(existing.linkedUser,changes,{session,key:'publish:'+doc._id+':'+existing.linkedUser});notices.push({user:String(existing.linkedUser),changes});}
+   }
   }
   doc.teamSnapshot=snapshots;
   doc.expiresAt=null;doc.committedAt=new Date();await doc.save({session});
@@ -114,7 +123,9 @@ router.post('/:id/commit',async(req,res)=>{
  let inserted=[];if(v.rows.length)inserted=await Shift.insertMany(v.rows.map(r=>({user:r.user,date:r.date,startTime:r.startTime,endTime:r.endTime,type:r.type,leaveKind:r.leaveKind||'',workMode:r.workMode,department:r.department,importBatch:doc._id,notes:'Imported from Excel'})),{session});
  doc.snapshot=inserted.map(s=>({_id:s._id,user:s.user,date:s.date,startTime:s.startTime,endTime:s.endTime,type:s.type,department:s.department,workMode:s.workMode,status:s.status,updatedAt:s.updatedAt}));
  for(const [officer,email] of Object.entries(doc.people||{})){if(!officer.trim()||!email)continue;const exists=await User.exists({email,isActive:true,$or:[{role:'manager'},{membership:'approved'}]}).session(session);if(exists)await Mapping.updateOne({officer},{$set:{email,reviewedBy:req.user._id}},{upsert:true,session});}
- for(const uid of [...new Set(inserted.map(s=>String(s.user)))])await notify(uid,'schedule_published','New schedule','New shifts were added. Open My Schedule to review.',null,session);
+ const addedByUser=new Map();
+ for(const sh of inserted){const uid=String(sh.user);if(!addedByUser.has(uid))addedByUser.set(uid,[]);addedByUser.get(uid).push({date:new Date(sh.date).toISOString().slice(0,10),startTime:sh.startTime,endTime:sh.endTime,type:sh.type});}
+ for(const [uid,rows] of addedByUser){const changes=diff([],rows);if(changes.length){await notifyChanges(uid,changes,{session,key:'publish:'+doc._id+':'+uid});notices.push({user:uid,changes});}}
  await Audit.create([{actor:req.user._id,action:'roster_published',resource:String(doc._id),after:doc.snapshot}],{session});
  for(const rp of (doc.rosterPeople||[])){
   const hr=String(rp.hrCode||'').trim(),nm=String(rp.name||'').trim();
@@ -127,7 +138,7 @@ router.post('/:id/commit',async(req,res)=>{
   if(add.length){existing.entries.push(...add);await existing.save({session});identityEntries+=add.length;identities++;}
  }
  count=v.rows.length;duplicates=v.duplicates;doc.expiresAt=null;doc.committedAt=new Date();await doc.save({session});
- });const saved=await RosterImport.findById(req.params.id);for(const uid of [...new Set((saved.snapshot||[]).map(s=>String(s.user)))])push(uid,'New schedule','New shifts added to your schedule.');res.json({success:true,created:count,duplicates,identities,identityEntries});}
+ });for(const n of notices)push(n.user,'Your schedule changed',summary(n.changes));res.json({success:true,created:count,duplicates,identities,identityEntries,changed:notices.length,changedDays:notices.reduce((n,x)=>n+x.changes.length,0)});}
  catch(e){res.status(409).json({success:false,message:e.message});}finally{await session.endSession();}
 });
 router.post('/:id/undo',async(req,res)=>{
