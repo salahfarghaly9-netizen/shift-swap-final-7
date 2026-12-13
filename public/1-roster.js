@@ -19,7 +19,7 @@ function renderWeek(){
  }
  root.innerHTML=cards.join('');
  const hours=MY_SH.reduce((n,s)=>{const a=s.s.split(':').map(Number),b=s.e.split(':').map(Number);if(isLeaveType(s.t))return n;return n+((b[0]*60+b[1]-a[0]*60-a[1]+1440)%1440)/60;},0);
- document.getElementById('actual-shifts').textContent=MY_SH.length;document.getElementById('actual-hours').textContent=hours.toFixed(1)+'h total';document.getElementById('actual-open').textContent=SWAPS.filter(s=>s.status==='Open'&&s.req.id!==ME.id).length;
+ document.getElementById('actual-shifts').textContent=MY_SH.filter(s=>!isLeaveType(s.t)).length;document.getElementById('actual-hours').textContent=hours.toFixed(1)+'h total';document.getElementById('actual-open').textContent=SWAPS.filter(s=>s.status==='Open'&&s.req.id!==ME.id).length;
  const studio=document.getElementById('import-studio');if(studio&&!studio.children.length)buildImportStudio();
 }
 function buildImportStudio(){document.getElementById('import-studio').innerHTML=`
