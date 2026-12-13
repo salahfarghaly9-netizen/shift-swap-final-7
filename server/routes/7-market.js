@@ -5,7 +5,7 @@ const {LEAVE_TYPES,offerBlockReason,assertCanTake}=require('../services/dayRules
 const {cairoStart,notify}=require('../services/notificationService');
 const router=express.Router();router.use(protect);
 function range(s){const day=new Date(s.date).getTime();const min=t=>{const [h,m]=t.split(':').map(Number);return(h*60+m)*60000;};const a=day+min(s.startTime);let b=day+min(s.endTime);if(b<=a)b+=86400000;return[a,b];}
-function wall(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))throw Error('Use date and 24-hour time.');const n=Date.parse(v+'Z');if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,16)!==v)throw Error('Invalid date/time.');return n;}
+function wall(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))throw Error('Use date and 24-hour time.');/* Swaps and cover land on the hour: no half or quarter hours, no minutes. */if(!/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(v))throw Error('Times must be on the hour. No minutes or half hours.');const n=Date.parse(v+'Z');if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,16)!==v)throw Error('Invalid date/time.');return n;}
 function options(o){return o.returnOptions?.length?o.returnOptions:[{start:o.wantStart,end:o.wantEnd}];}
 function accepts(o,start,end){return options(o).some(w=>start>=w.start&&end<=w.end);}
 function fromRange(start,end,s){const d=new Date(start);return {user:s.user,date:d.toISOString().slice(0,10),startTime:d.toISOString().slice(11,16),endTime:new Date(end).toISOString().slice(11,16),department:s.department,type:s.type,workMode:s.workMode,importBatch:s.importBatch,notes:s.notes,status:'Confirmed'};}
