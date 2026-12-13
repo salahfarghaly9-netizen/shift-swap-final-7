@@ -39,6 +39,27 @@ router.get('/accounts', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* Which device subscriptions are stored for an account, and where each one
+   points. Read-only: it never sends anything. */
+router.get('/push', async (req, res, next) => {
+  try {
+    const User = require('../models/User');
+    const q = String(req.query.q || '').trim().slice(0, 60);
+    const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const filter = q ? { $or: [{ name: new RegExp(safe, 'i') }, { email: new RegExp(safe, 'i') }] } : {};
+    const users = await User.find(filter).select('+pushSubscriptions').limit(10).lean();
+    const accounts = users.map(u => ({
+      name: u.name, email: mask(u.email), role: u.role,
+      subscriptions: ((u.pushSubscriptions || [])).map(sub => {
+        let host = 'unknown';
+        try { host = new URL(sub.endpoint).host; } catch (_) {}
+        return { host, kind: host.indexOf('apple') >= 0 ? 'Apple (iPhone or iPad home-screen app)' : host.indexOf('fcm') >= 0 ? 'Chrome (Android or desktop)' : 'other', expirationTime: sub.expirationTime || null, hasKeys: !!(sub.keys && sub.keys.p256dh && sub.keys.auth) };
+      })
+    }));
+    res.json({ success: true, accounts });
+  } catch (e) { next(e); }
+});
+
 /* Send one test notification to the signed-in person's own devices only.
    Returns what the push service said, so "did it arrive" is not a guess. */
 router.post('/test-push', async (req, res, next) => {
