@@ -41,6 +41,7 @@ app.use('/api/icd10',        require('./routes/icd10'));
 app.use('/api/extras',       require('./routes/extras'));
 app.use('/api/week-templates', require('./routes/weekTemplates'));
 app.use('/api/absences', require('./routes/absences'));
+app.use('/api/diagnostics', require('./routes/diagnostics'));
 
 app.get('/api/health', (_req, res) => res.json({
   success:true, app:'Nextcare — Shift Swap System',
