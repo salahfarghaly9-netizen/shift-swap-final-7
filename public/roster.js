@@ -19,7 +19,7 @@ function renderWeek(){
  }
  root.innerHTML=cards.join('');
  const hours=MY_SH.reduce((n,s)=>{const a=s.s.split(':').map(Number),b=s.e.split(':').map(Number);if(isLeaveType(s.t))return n;return n+((b[0]*60+b[1]-a[0]*60-a[1]+1440)%1440)/60;},0);
- document.getElementById('actual-shifts').textContent=MY_SH.length;document.getElementById('actual-hours').textContent=hours.toFixed(1)+'h total';document.getElementById('actual-open').textContent=SWAPS.filter(s=>s.status==='Open'&&s.req.id!==ME.id).length;
+ document.getElementById('actual-shifts').textContent=MY_SH.filter(s=>!isLeaveType(s.t)).length;document.getElementById('actual-hours').textContent=hours.toFixed(1)+'h total';document.getElementById('actual-open').textContent=SWAPS.filter(s=>s.status==='Open'&&s.req.id!==ME.id).length;
  const studio=document.getElementById('import-studio');if(studio&&!studio.children.length)buildImportStudio();
 }
 /* Personal, scheduled estimate only. Never changes the swap-hours rule. */
@@ -52,7 +52,8 @@ async function showScheduledOvertime(pageId) {
     card.style.cssText = 'padding:14px 16px;margin:0 0 12px;border-left:4px solid #0f766e;';
     card.innerHTML = '<h3 style="font-size:16px;margin:0 0 5px">My weekly overtime</h3><strong data-ot-value style="display:block;font-size:20px;color:#0f766e;margin-bottom:4px"></strong><small data-ot-week></small><p style="font-size:12px;margin:5px 0 0">Scheduled estimate above 43 h. Work shifts only, not payroll.</p>';
     const heading = page.querySelector('.ph');
-    if (heading) heading.after(card); else page.prepend(card);
+    /* At the bottom of the dashboard, under the shift cards, not under the greeting. */
+    page.appendChild(card);
   }
   const load = ++overtimeLoad;
   const val = card.querySelector('[data-ot-value]'), range = card.querySelector('[data-ot-week]');
