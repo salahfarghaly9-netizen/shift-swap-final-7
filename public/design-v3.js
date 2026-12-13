@@ -459,7 +459,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   function hideDrawerDuplicates(){
     var box=document.getElementById('v3-sbquick');
     if(!box) return;
-    document.querySelectorAll('#sb .nav .ni').forEach(function(el){
+    document.querySelectorAll('#sb .ni').forEach(function(el){
       if(box.contains(el)) return;
       var p=el.getAttribute('data-p');
       if(p==='shifts'||p==='swaps'||p==='post'||p==='trade'){ el.style.display='none'; }
