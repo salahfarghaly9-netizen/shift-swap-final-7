@@ -459,7 +459,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   function hideDrawerDuplicates(){
     var box=document.getElementById('v3-sbquick');
     if(!box) return;
-    document.querySelectorAll('#sb .ni').forEach(function(el){
+    document.querySelectorAll('#sb .nav .ni').forEach(function(el){
       if(box.contains(el)) return;
       var p=el.getAttribute('data-p');
       if(p==='shifts'||p==='swaps'||p==='post'||p==='trade'){ el.style.display='none'; }
@@ -631,4 +631,289 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   }
   if(document.readyState==='complete'||document.readyState==='interactive')setTimeout(watch,900);
   else document.addEventListener('DOMContentLoaded',function(){ setTimeout(watch,900); });
+})();
+
+/* ── Navigation organised, and Birthdays as its own section (Dec 2026) ──
+   Four bottom tabs only. Everything else sits in one ordered list in the
+   drawer, which the ☰ button in the header opens on every page. */
+(function () {
+  var MORE = [
+    ['reports', 'Reports', '\u{1F4CA}'],
+    ['bday', 'Birthdays', '\u{1F382}'],
+    ['icd10', 'Diagnostic codes', '\u{1F50E}'],
+    ['settings', 'Settings', '\u2699\uFE0F']
+  ];
+  var ALSO = [
+    ['dash', 'Dashboard', '\u229E', ''],
+    ['teamroster', 'Team schedule', '\u{1F5D3}', ''],
+    ['team', 'Team directory', '\u{1F465}', ''],
+    ['addshift', 'Add Shift', '\uFF0B', 'manager'],
+    ['brk', 'Break timer', '\u2615', ''],
+    ['gcal', 'Google Calendar', '\u{1F4C6}', ''],
+    ['notes', 'Shift notes', '\u{1F4CB}', ''],
+    ['planner', 'Weekly planner', '\u{1F4C5}', ''],
+    ['trade', 'Swap market', '\u{1F504}', ''],
+    ['history', 'My history', '\u25F7', '']
+  ];
+  var TITLES_EXTRA = {
+    settings: 'Settings', icd10: 'Diagnostic codes', teamroster: 'Team schedule',
+    team: 'Team directory', addshift: 'Add Shift', bday: 'Birthdays', reports: 'Reports'
+  };
+
+  function me() { try { return (typeof ME !== 'undefined' && ME) ? ME : null; } catch (e) { return null; } }
+  function isManager() { var m = me(); return !!m && m.role === 'manager'; }
+  function api(path, opt) {
+    opt = opt || {};
+    var headers = { 'Content-Type': 'application/json' };
+    var t = localStorage.getItem('nc_token'); if (t) headers.Authorization = 'Bearer ' + t;
+    return fetch('/api' + path, Object.assign({}, opt, { headers: headers })).then(function (r) {
+      return r.json().then(function (d) { if (!r.ok || d.success === false) throw new Error(d.message || 'Request failed'); return d; });
+    });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function go(p) { if (typeof window.go === 'function') window.go(p); }
+  function toast(type, text) { try { if (typeof window.toast === 'function') window.toast(type, text); } catch (e) {} }
+
+  /* ── titles and the two new pages ─────────────────────────────────── */
+  function patchTitles() {
+    try { Object.keys(TITLES_EXTRA).forEach(function (k) { TITLES[k] = TITLES_EXTRA[k]; }); } catch (e) {}
+    var cur = document.querySelector('.pg.on');
+    var p = cur && cur.id ? cur.id.replace(/^pg-/, '') : 'dash';
+    var t = document.getElementById('pgt');
+    if (t) t.textContent = (TITLES_EXTRA[p] || (function () { try { return TITLES[p]; } catch (e) { return p; } })()) || p;
+  }
+
+  function ensurePages() {
+    var anchor = document.getElementById('pg-shifts');
+    if (!anchor || !anchor.parentNode) return;
+    var parent = anchor.parentNode;
+    if (!document.getElementById('pg-settings')) {
+      var s = document.createElement('div');
+      s.className = 'pg'; s.id = 'pg-settings';
+      s.innerHTML = '<div class="ph"><h2>Settings</h2><p>Your own notifications and your birthday.</p></div>' +
+        '<section class="x-card"><div class="x-head"><h3>Notifications on this device</h3></div>' +
+        '<p class="x-muted">Device notifications arrive on this phone even when the app is closed. On iPhone, add Systo to the home screen first.</p>' +
+        '<div class="x-row"><button class="x-btn" id="st-push-on">Turn on for this device</button><button class="x-btn ghost" id="st-push-off">Turn off</button></div>' +
+        '<p class="x-muted" id="st-push-msg"></p></section>' +
+        '<section class="x-card"><div class="x-head"><h3>Email notifications</h3></div>' +
+        '<p class="x-muted">Swaps and schedule changes by email to your sign-in address.</p>' +
+        '<label class="x-muted" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="st-email" style="width:18px;height:18px"> Email me about swaps and schedule changes</label>' +
+        '<p class="x-muted" id="st-email-msg"></p></section>' +
+        '<section class="x-card"><div class="x-head"><h3>My birthday</h3></div>' +
+        '<p class="x-muted">Day and month only, never the year. Hidden from the team until you turn it on.</p>' +
+        '<div class="x-row"><input class="x-inp" type="date" id="st-bd-date"><label class="x-muted" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="st-bd-vis" style="width:18px;height:18px"> Show it to the team</label><button class="x-btn" id="st-bd-save">Save</button></div>' +
+        '<p class="x-muted" id="st-bd-msg"></p></section>';
+      parent.appendChild(s);
+    }
+    if (!document.getElementById('pg-icd10')) {
+      var i = document.createElement('div');
+      i.className = 'pg'; i.id = 'pg-icd10';
+      i.innerHTML = '<div class="ph"><h2>Diagnostic codes</h2><p>Type a diagnosis in Arabic or English, or a code, and confirm the code yourself.</p></div>' +
+        '<section class="x-card" style="padding:0"><iframe src="/icd10.html" title="Diagnostic codes" style="width:100%;height:70vh;border:0;border-radius:16px"></iframe></section>';
+      parent.appendChild(i);
+    }
+    wireSettings();
+  }
+
+  function wireSettings() {
+    var on = document.getElementById('st-push-on'), off = document.getElementById('st-push-off');
+    if (on && !on.dataset.wired) {
+      on.dataset.wired = '1';
+      on.onclick = function () { if (typeof window.enablePush === 'function') window.enablePush(); };
+      off.onclick = function () { if (typeof window.disablePush === 'function') window.disablePush(); };
+    }
+    var mail = document.getElementById('st-email');
+    if (mail && !mail.dataset.wired) {
+      mail.dataset.wired = '1';
+      api('/notifications/settings').then(function (d) { mail.checked = !!d.emailNotifications; }).catch(function () {});
+      mail.onchange = function () {
+        api('/notifications/settings', { method: 'PUT', body: JSON.stringify({ emailNotifications: mail.checked }) })
+          .then(function () { var m = document.getElementById('st-email-msg'); if (m) m.textContent = mail.checked ? 'Email notifications on.' : 'Email notifications off.'; })
+          .catch(function (e) { var m = document.getElementById('st-email-msg'); if (m) m.textContent = e.message; });
+      };
+    }
+    var save = document.getElementById('st-bd-save');
+    if (save && !save.dataset.wired) {
+      save.dataset.wired = '1';
+      api('/users/birthdays').then(function (d) {
+        var mine = d.mine || {};
+        var dt = document.getElementById('st-bd-date'); if (dt) dt.value = mine.birthday || '';
+        var v = document.getElementById('st-bd-vis'); if (v) v.checked = !!mine.visible;
+      }).catch(function () {});
+      save.onclick = function () {
+        var date = document.getElementById('st-bd-date').value;
+        var vis = document.getElementById('st-bd-vis').checked;
+        var msg = document.getElementById('st-bd-msg');
+        api('/users/me/birthday', { method: 'PATCH', body: JSON.stringify({ birthday: date, visible: vis }) })
+          .then(function (d) { if (msg) msg.textContent = d.birthday ? ('Saved. ' + (d.visible ? 'The team will see it on the day.' : 'It stays hidden from the team.')) : 'Birthday removed.'; toast('success', 'Birthday saved'); })
+          .catch(function (e) { if (msg) msg.textContent = e.message; });
+      };
+    }
+  }
+
+  /* ── Birthdays page: today, next month, and the register action ───── */
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function renderBirthdays() {
+    var page = document.getElementById('pg-bday');
+    if (!page) return;
+    page.innerHTML = '<div class="ph"><h2>Birthdays</h2><p>Today, next month, and your own.</p></div>' +
+      '<section class="x-card" id="bd-today"><div class="x-head"><h3>Today</h3></div><p class="x-muted">Loading…</p></section>' +
+      '<section class="x-card" id="bd-next"><div class="x-head"><h3>Next month</h3></div><p class="x-muted">Loading…</p></section>' +
+      '<section class="x-card"><div class="x-head"><h3>Register your birthday</h3></div>' +
+      '<p class="x-muted">Day and month only, never the year. Hidden from the team until you turn it on.</p>' +
+      '<div class="x-row"><input class="x-inp" type="date" id="bd-date"><label class="x-muted" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="bd-vis" style="width:18px;height:18px"> Show it to the team</label><button class="x-btn" id="bd-save">Save my birthday</button></div>' +
+      '<p class="x-muted" id="bd-msg"></p></section>' +
+      (isManager() ? '<section class="x-card" id="bd-count"><div class="x-head"><h3>Greetings this month</h3><span class="x-pill">Count only</span></div><p class="x-muted">Counting…</p></section>' : '');
+    var save = document.getElementById('bd-save');
+    save.onclick = function () {
+      var date = document.getElementById('bd-date').value;
+      var vis = document.getElementById('bd-vis').checked;
+      var msg = document.getElementById('bd-msg');
+      api('/users/me/birthday', { method: 'PATCH', body: JSON.stringify({ birthday: date, visible: vis }) })
+        .then(function (d) { if (msg) msg.textContent = d.birthday ? ('Saved. ' + (d.visible ? 'The team will see it on the day.' : 'It stays hidden from the team.')) : 'Birthday removed.'; toast('success', 'Birthday saved'); loadBirthdays(); })
+        .catch(function (e) { if (msg) msg.textContent = e.message; });
+    };
+    loadBirthdays();
+    if (isManager()) {
+      api('/users/birthdays/summary').then(function (d) {
+        var box = document.getElementById('bd-count');
+        if (box) box.innerHTML = '<div class="x-head"><h3>Greetings this month</h3><span class="x-pill">Count only</span></div>' +
+          '<p class="x-muted" style="font-size:22px;font-weight:700;margin:4px 0">' + d.count + '</p><p class="x-muted">birthday greetings sent in ' + esc(d.month) + '. No names, no ranking.</p>';
+      }).catch(function () {});
+    }
+  }
+  function loadBirthdays() {
+    api('/users/birthdays').then(function (d) {
+      var mine = d.mine || {};
+      var dt = document.getElementById('bd-date'); if (dt && !dt.value) dt.value = mine.birthday || '';
+      var v = document.getElementById('bd-vis'); if (v) v.checked = !!mine.visible;
+      var today = (d.today || []).filter(function (t) { return !t.you; });
+      var box = document.getElementById('bd-today');
+      if (box) box.innerHTML = '<div class="x-head"><h3>Today</h3></div>' + (today.length ? today.map(function (t) {
+        return '<div class="x-person-row"><div class="x-row" style="justify-content:space-between;align-items:center;gap:8px"><div><b>' + esc(t.name) + '</b><br><small>' + esc(t.department || '') + '</small></div>' +
+          '<div class="x-row"><button class="x-btn" onclick="bdWish(\'' + t.id + '\',\'short\')">هنّيه</button>' +
+          '<button class="x-btn ghost" onclick="bdWish(\'' + t.id + '\',\'warm\')">هنّيه بحرارة</button></div></div></div>';
+      }).join('') : '<p class="x-muted">No birthdays today.</p>');
+      var nowMonth = new Date().getMonth() + 1;
+      var nextMonth = nowMonth === 12 ? 1 : nowMonth + 1;
+      var next = (d.birthdays || []).filter(function (b) { return b.month === nextMonth && !b.you; }).sort(function (a, b) { return a.day - b.day; });
+      var nb = document.getElementById('bd-next');
+      if (nb) nb.innerHTML = '<div class="x-head"><h3>Next month</h3><span class="x-pill">' + MONTHS[nextMonth - 1] + '</span></div>' + (next.length ? next.map(function (b) {
+        return '<div class="x-person-row"><small><b>' + b.day + ' ' + MONTHS[b.month - 1] + '</b> · ' + esc(b.name) + (b.department ? ' · ' + esc(b.department) : '') + '</small></div>';
+      }).join('') : '<p class="x-muted">Nobody has a birthday next month, or nobody has shared it.</p>');
+    }).catch(function (e) {
+      var box = document.getElementById('bd-today');
+      if (box) box.innerHTML = '<p class="x-muted">' + esc(e.message) + '</p>';
+    });
+  }
+  window.bdWish = function (id, style) {
+    api('/users/birthdays/' + id + '/wish', { method: 'POST', body: JSON.stringify({ style: style }) })
+      .then(function (d) { toast('success', d.already ? 'You already wished them today' : 'Greeting sent'); })
+      .catch(function (e) { toast('error', e.message); });
+  };
+  window.getBdayPage = renderBirthdays;
+  window.renderBirthdays = renderBirthdays;
+
+  /* ── the drawer becomes one ordered list ─────────────────────────── */
+  function buildDrawer() {
+    var nav = document.querySelector('#sb .nav');
+    if (!nav) return;
+    var quick = document.getElementById('v3-sbquick');
+    if (quick) quick.style.display = 'none';
+    nav.querySelectorAll('.ni').forEach(function (el) { if (!el.closest('#v3-morebox')) el.style.display = 'none'; });
+    var existing = document.getElementById('v3-morebox');
+    if (existing) {
+      /* the person's role is only known after sign-in, so rebuild when it changes */
+      var want = isManager() ? 'manager' : 'employee';
+      if (existing.dataset.role !== want) { existing.remove(); } else { markDrawer(); return; }
+    }
+    var box = document.createElement('div');
+    box.id = 'v3-morebox';
+    var html = '<span class="nl">More</span>';
+    MORE.forEach(function (x) { html += '<button class="ni" data-more="' + x[0] + '"><span class="nic">' + x[2] + '</span> ' + x[1] + '</button>'; });
+    html += '<span class="nl" style="margin-top:10px">Also in Systo</span>';
+    ALSO.forEach(function (x) {
+      if (x[3] === 'manager' && !isManager()) return;
+      html += '<button class="ni" data-more="' + x[0] + '"><span class="nic">' + x[2] + '</span> ' + x[1] + '</button>';
+    });
+    box.innerHTML = html;
+    box.dataset.role = isManager() ? 'manager' : 'employee';
+    nav.insertBefore(box, nav.firstChild);
+    box.querySelectorAll('button[data-more]').forEach(function (b) {
+      b.onclick = function () {
+        var p = b.dataset.more;
+        var sb = document.getElementById('sb'); if (sb) sb.classList.remove('open');
+        go(p);
+      };
+    });
+    markDrawer();
+  }
+  function markDrawer() {
+    var cur = document.querySelector('.pg.on');
+    var p = cur && cur.id ? cur.id.replace(/^pg-/, '') : '';
+    document.querySelectorAll('#v3-morebox button[data-more]').forEach(function (b) { b.classList.toggle('on', b.dataset.more === p); });
+  }
+
+  /* The drawer opens from a header button that is visible at every width,
+     because the old menu button is hidden on phones. */
+  function ensureMoreButton() {
+    if (document.getElementById('v3-morebtn')) return;
+    var bell = document.getElementById('nbb');
+    if (!bell || !bell.parentNode) return;
+    var b = document.createElement('button');
+    b.id = 'v3-morebtn'; b.type = 'button';
+    b.setAttribute('aria-label', 'Open the More menu');
+    b.style.cssText = 'border:1px solid #d1d5db;background:#fff;border-radius:12px;padding:7px 10px;font-size:13px;font-weight:600;color:#0f766e;cursor:pointer;margin-right:6px';
+    b.innerHTML = '\u2630 More';
+    b.onclick = function () { var sb = document.getElementById('sb'); if (sb) sb.classList.add('open'); };
+    bell.parentNode.insertBefore(b, bell);
+  }
+
+  function fourTabs() {
+    var tabs = document.getElementById('v3-tabs');
+    if (!tabs) return;
+    var more = tabs.querySelector('[data-go="more"]');
+    if (more) more.remove();
+    tabs.querySelectorAll('.v3-tab').forEach(function (b) {
+      if (['shifts', 'teamroster', 'swaps', 'approvals'].indexOf(b.dataset.go) < 0) b.remove();
+    });
+  }
+
+  function hookGo() {
+    if (typeof window.go !== 'function' || window.go.__nav4) return;
+    var base = window.go;
+    window.go = function (p) {
+      var r = base.apply(this, arguments);
+      try { markDrawer(); patchTitles(); if (p === 'bday') renderBirthdays(); } catch (e) {}
+      return r;
+    };
+    window.go.__nav4 = true;
+  }
+
+  function boot() {
+    hookGo();
+    if (currentPage() === 'bday' && !document.getElementById('bd-today')) { try { renderBirthdays(); } catch (e) {} }
+    fourTabs();
+    buildDrawer();
+    ensureMoreButton();
+    ensurePages();
+    patchTitles();
+  }
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries++;
+    boot();
+    if (tries > 20) clearInterval(timer);
+  }, 700);
+  function currentPage() {
+    var cur = document.querySelector('.pg.on');
+    return cur && cur.id ? cur.id.replace(/^pg-/, '') : '';
+  }
+  function afterNavigation() {
+    markDrawer(); patchTitles();
+    if (currentPage() === 'bday' && !document.getElementById('bd-today')) renderBirthdays();
+  }
+  document.addEventListener('click', function () { setTimeout(afterNavigation, 140); }, true);
+  document.addEventListener('keydown', function () { setTimeout(afterNavigation, 140); });
+
 })();
