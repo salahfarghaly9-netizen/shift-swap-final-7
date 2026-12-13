@@ -406,6 +406,54 @@
     setTimeout(showTour, 1200);
   }
 
+  /* ── Coverage map: who is on, four hours at a time ─────────────────── */
+  function covColour(n) {
+    if (n === 0) return '#fee2e2';
+    if (n === 1) return '#fef3c7';
+    if (n === 2) return '#d1fae5';
+    return '#a7f3d0';
+  }
+  async function coverageCard(containerId) {
+    if (!real() || !isManager()) return;
+    var box = document.getElementById(containerId);
+    if (!box || document.getElementById('x-cov-card')) return;
+    var covHtml = '<section class="x-card" id="x-cov-card">' +
+      '<div class="x-head"><h3>Coverage map</h3><span class="x-pill">Manager</span></div>' +
+      '<p class="x-muted">How many people are working in each four-hour stretch of the week. Red is nobody, amber is one person. Leave and days off are not counted.</p>' +
+      '<div class="x-row"><input class="x-inp" type="date" id="x-cov-week" value="' + sundayOf(new Date().toISOString().slice(0, 10)) + '"><button class="x-btn" onclick="xLoadCoverage()">Show this week</button></div>' +
+      '<div id="x-cov-out" style="margin-top:10px"></div></section>';
+    var head = box.querySelector('.ph');
+    if (head) head.insertAdjacentHTML('afterend', covHtml); else box.insertAdjacentHTML('beforeend', covHtml);
+    await loadCoverage(sundayOf(new Date().toISOString().slice(0, 10)));
+  }
+  async function loadCoverage(week) {
+    var out = document.getElementById('x-cov-out'); if (!out) return;
+    out.innerHTML = '<p class="x-muted">Loading…</p>';
+    try {
+      var d = await api('/coverage?week=' + encodeURIComponent(week));
+      var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      var head = '<tr><th></th>' + ['00', '04', '08', '12', '16', '20'].map(function (h) { return '<th style="font-size:11px;padding:2px">' + h + '</th>'; }).join('') + '</tr>';
+      var body = d.days.map(function (day) {
+        var dt = new Date(day.date + 'T00:00:00Z');
+        var cells = day.blocks.map(function (n) {
+          return '<td style="text-align:center;background:' + covColour(n) + ';border-radius:6px;padding:6px 2px;font-weight:600;font-size:13px">' + n + '</td>';
+        }).join('');
+        return '<tr><td style="font-size:12px;padding:2px 6px 2px 0;white-space:nowrap">' + days[dt.getUTCDay()] + ' ' + dt.getUTCDate() + ' ' + months[dt.getUTCMonth()] + '</td>' + cells + '</tr>';
+      }).join('');
+      var worst = d.thin.slice(0, 4).map(function (t) {
+        var dt = new Date(t.date + 'T00:00:00Z');
+        return days[dt.getUTCDay()] + ' ' + dt.getUTCDate() + ' ' + months[dt.getUTCMonth()] + ' ' + t.from + '-' + t.to + ' (' + t.count + ')';
+      });
+      out.innerHTML = '<div class="preview-scroll"><table class="tbl" style="table-layout:fixed;width:100%">' + head + '<tbody>' + body + '</tbody></table></div>' +
+        (worst.length ? '<p class="x-muted">Thinnest stretches: ' + worst.join(' · ') + '</p>' : '<p class="x-muted">Every stretch of the week has at least two people on.</p>');
+    } catch (e) { out.innerHTML = '<p class="x-muted">' + esc(e.message) + '</p>'; }
+  }
+  window.xLoadCoverage = function () {
+    var v = document.getElementById('x-cov-week');
+    loadCoverage(sundayOf(v && v.value ? v.value : new Date().toISOString().slice(0, 10)));
+  };
+
   /* ── Your record: plain private counts ─────────────────────────────── */
   function recordLine(r) {
     return '<div class="x-grid">' +
@@ -657,6 +705,7 @@
     if (p === 'shifts') { myWeekButton('pg-shifts'); absenceCard('pg-shifts'); myRecordCard('pg-shifts'); }
     if (p === 'email') mailCard();
     if (p === 'addshift') weekTemplatesCard('pg-addshift');
+    if (p === 'team') coverageCard('pg-team');
   }
 
   function hookBoot() {
