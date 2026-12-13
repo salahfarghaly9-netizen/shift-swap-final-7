@@ -892,6 +892,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
 
   function boot() {
     hookGo();
+    watchBirthdayPage();
     if (currentPage() === 'bday' && !document.getElementById('bd-today')) { try { renderBirthdays(); } catch (e) {} }
     fourTabs();
     buildDrawer();
@@ -913,7 +914,19 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     markDrawer(); patchTitles();
     if (currentPage() === 'bday' && !document.getElementById('bd-today')) renderBirthdays();
   }
-  document.addEventListener('click', function () { setTimeout(afterNavigation, 140); }, true);
+  document.addEventListener('click', function () { setTimeout(afterNavigation, 140); setTimeout(afterNavigation, 1200); }, true);
+  /* the old birthday screen can finish loading after ours and overwrite it, so
+     watch the page and put ours back whenever that happens */
+  function watchBirthdayPage() {
+    var page = document.getElementById('pg-bday');
+    if (!page || page.dataset.watched) return;
+    page.dataset.watched = '1';
+    new MutationObserver(function () {
+      if (currentPage() === 'bday' && !document.getElementById('bd-today')) {
+        setTimeout(function () { if (currentPage() === 'bday' && !document.getElementById('bd-today')) renderBirthdays(); }, 60);
+      }
+    }).observe(page, { childList: true, subtree: false });
+  }
   document.addEventListener('keydown', function () { setTimeout(afterNavigation, 140); });
 
 })();
