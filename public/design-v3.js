@@ -462,7 +462,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     document.querySelectorAll('#sb .nav .ni').forEach(function(el){
       if(box.contains(el)) return;
       var p=el.getAttribute('data-p');
-      if(p==='shifts'||p==='swaps'){ el.style.display='none'; }
+      if(p==='shifts'||p==='swaps'||p==='post'||p==='trade'){ el.style.display='none'; }
     });
   }
   function drawerMirror(){
