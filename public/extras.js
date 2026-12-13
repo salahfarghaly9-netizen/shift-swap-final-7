@@ -406,6 +406,76 @@
     setTimeout(showTour, 1200);
   }
 
+  /* ── Report an absence from the phone ──────────────────────────────── */
+  async function upcomingShifts() {
+    var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var out = [], seen = {};
+    var sunday = sundayOf(new Date().toISOString().slice(0, 10));
+    var weeks = [sunday, new Date(new Date(sunday + 'T00:00:00Z').getTime() + 7 * 86400000).toISOString().slice(0, 10)];
+    for (var i = 0; i < weeks.length; i++) {
+      try {
+        var r = await api('/shifts/my?week=' + weeks[i]);
+        (r.shifts || []).forEach(function (s) {
+          var key = String(s._id || s.id);
+          if (seen[key]) return;
+          seen[key] = 1;
+          var date = String(s.date).slice(0, 10);
+          var type = s.type || s.t || '';
+          if (['AnnualLeave', 'SickLeave', 'Training'].indexOf(type) >= 0) return;
+          var from = s.startTime || s.s || '00:00', to = s.endTime || s.e || '00:00';
+          var start = new Date(date + 'T' + from + ':00Z');
+          if (!(start.getTime() > Date.now())) return;
+          var d = new Date(date + 'T00:00:00Z');
+          out.push({ id: s._id || s.id, date: date, from: from, to: to, label: days[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()] + ' · ' + from + '-' + to });
+        });
+      } catch (e) {}
+    }
+    out.sort(function (a, b) { return (a.date + a.from) < (b.date + b.from) ? -1 : 1; });
+    return out;
+  }
+  async function absenceCard(containerId) {
+    if (!real()) return;
+    var box = document.getElementById(containerId);
+    if (!box || document.getElementById('x-ab-card')) return;
+    var shifts = await upcomingShifts();
+    if (!shifts.length) return;
+    if (document.getElementById('x-ab-card')) return;
+    var html = '<section class="x-card" id="x-ab-card">' +
+      '<div class="x-head"><h3>Can\'t come in?</h3><span class="x-pill">Tell your manager</span></div>' +
+      '<p class="x-muted">Mark one of your upcoming shifts as sick or emergency leave. Your manager is told straight away; the team is told only if you also ask for cover.</p>' +
+      '<label class="x-muted">Which shift</label><select class="x-inp" id="x-ab-shift" style="width:100%">' +
+      shifts.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.label) + '</option>'; }).join('') + '</select>' +
+      '<div class="x-row" style="margin-top:8px"><select class="x-inp" id="x-ab-kind"><option value="Sick">Sick leave</option><option value="Casual">Emergency leave</option></select>' +
+      '<input class="x-inp" id="x-ab-note" placeholder="Note (optional)"></div>' +
+      '<label class="x-muted" style="display:flex;align-items:center;gap:8px;margin:10px 0"><input type="checkbox" id="x-ab-cover" style="width:18px;height:18px"> Ask the team to cover it</label>' +
+      '<button class="x-btn" onclick="xReportAbsence()">Report absence</button>' +
+      '<p class="x-muted" id="x-ab-msg"></p></section>';
+    box.insertAdjacentHTML('beforeend', html);
+  }
+  window.xReportAbsence = async function () {
+    var msg = document.getElementById('x-ab-msg');
+    var btn = document.querySelector('#x-ab-card .x-btn');
+    try {
+      if (btn) btn.disabled = true;
+      var body = {
+        shiftId: document.getElementById('x-ab-shift').value,
+        kind: document.getElementById('x-ab-kind').value,
+        note: document.getElementById('x-ab-note').value.trim(),
+        askCoverage: document.getElementById('x-ab-cover').checked
+      };
+      if (!confirm('Report this absence now? Your manager will be told.')) { if (btn) btn.disabled = false; return; }
+      var d = await api('/absences', { method: 'POST', body: JSON.stringify(body) });
+      var dd = new Date(d.absence.date + 'T00:00:00Z');
+      var dayTxt = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dd.getUTCDay()] + ' ' + dd.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dd.getUTCMonth()];
+      var line = 'Reported ' + d.absence.kind + ' for ' + dayTxt + ' ' + d.absence.startTime + '-' + d.absence.endTime + '. Your manager has been told.';
+      if (d.absence.coverage) line += ' The team has been asked to cover it.';
+      if (msg) msg.textContent = line;
+      var head = document.querySelector('#x-ab-card .x-head h3'); if (head) head.textContent = 'Absence reported';
+      var body = document.getElementById('x-ab-shift'); if (body) body.closest('select').disabled = true;
+      toast('success', 'Absence reported');
+    } catch (e) { if (msg) msg.textContent = e.message; toast('error', e.message); if (btn) btn.disabled = false; }
+  };
+
   /* ── Week templates ────────────────────────────────────────────────── */
   function sundayOf(dateStr) {
     var d = dateStr ? new Date(dateStr + 'T00:00:00Z') : new Date();
@@ -508,7 +578,7 @@
     await ensureMe();
     if (p === 'dash' || p === 'mgrdash') { refreshOnNow('pg-' + p); lastOnNow = Date.now(); }
     if (p === 'reports') { exportCard('pg-reports'); summaryCard('pg-reports'); loadSummary(false); }
-    if (p === 'shifts') myWeekButton('pg-shifts');
+    if (p === 'shifts') { myWeekButton('pg-shifts'); absenceCard('pg-shifts'); }
     if (p === 'email') mailCard();
     if (p === 'addshift') weekTemplatesCard('pg-addshift');
   }
