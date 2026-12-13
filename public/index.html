@@ -345,6 +345,13 @@ body {
 }
 /* The installed app draws under the iOS status bar, and a tap inside that strip
    never reaches the page. Keep the whole top bar (and the drawer) below it. */
+@media(max-width:480px){
+  .tb { padding: 0 10px; gap: 8px; }
+  .tbl2 { min-width: 0; }
+  .tbr { gap: 6px; flex-shrink: 0; }
+  .tbr .btn-sm { padding: 6px 9px; font-size: 11.5px; }
+  .pt { font-size: 15px; }
+}
 @supports(padding-top: env(safe-area-inset-top)){
   .tb { height: calc(62px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
   .sidebar { padding-top: env(safe-area-inset-top); }
