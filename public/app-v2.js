@@ -54,7 +54,7 @@ const pad = n => String(n).padStart(2,'0');
 const iso = d => d.getUTCFullYear() + '-' + pad(d.getUTCMonth()+1) + '-' + pad(d.getUTCDate());
 function mondayOf(dateStr){
   const d = new Date(dateStr + 'T00:00:00Z');
-  const day = (d.getUTCDay() + 6) % 7;
+  const day = d.getUTCDay();
   d.setUTCDate(d.getUTCDate() - day);
   return iso(d);
 }
