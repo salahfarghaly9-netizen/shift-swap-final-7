@@ -406,6 +406,41 @@
     setTimeout(showTour, 1200);
   }
 
+  /* ── Diagnostics (read-only, manager only) ─────────────────────────── */
+  async function diagnosticsCard(containerId) {
+    if (!real() || !isManager()) return;
+    var box = document.getElementById(containerId);
+    if (!box || document.getElementById('x-dg-card')) return;
+    box.insertAdjacentHTML('beforeend',
+      '<section class="x-card" id="x-dg-card">' +
+      '<div class="x-head"><h3>Diagnostics</h3><span class="x-pill">Read only</span></div>' +
+      '<p class="x-muted">Checks one account: whether a device notification subscription is saved, and what happened to its password reset requests. Nothing here changes anything.</p>' +
+      '<div class="x-row"><input class="x-inp" id="x-dg-q" placeholder="Name or email"><button class="x-btn" onclick="xDiagnostics()">Check</button></div>' +
+      '<div id="x-dg-out"></div></section>');
+  }
+  function when(iso) { try { return new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' }); } catch (e) { return String(iso || ''); } }
+  window.xDiagnostics = async function () {
+    var out = document.getElementById('x-dg-out');
+    var q = (document.getElementById('x-dg-q').value || '').trim();
+    if (out) out.innerHTML = '<p class="x-muted">Checking…</p>';
+    try {
+      var d = await api('/diagnostics/accounts?q=' + encodeURIComponent(q));
+      if (!d.accounts.length) { if (out) out.innerHTML = '<p class="x-muted">No account matches that name or email.</p>'; return; }
+      out.innerHTML = d.accounts.map(function (a) {
+        var resets = a.resets.length ? a.resets.map(function (r) {
+          var mail = r.mailSent === null ? 'mail result not recorded on this older request' : (r.mailSent ? 'mail handed to the relay' : 'mail NOT handed to the relay' + (r.mailError ? ' (' + esc(r.mailError) + ')' : ''));
+          return '<div class="x-person-row"><small>' + esc(when(r.requestedAt)) + ' · ' + mail + ' · ' + (r.usedAt ? 'used ' + esc(when(r.usedAt)) : 'never used') + '</small></div>';
+        }).join('') : '<p class="x-muted">No password reset request on record.</p>';
+        var relay = a.resetMail.length ? a.resetMail.map(function (m) {
+          return '<div class="x-person-row"><small>relay log ' + esc(when(m.at)) + ' · ' + (m.sent ? 'accepted' : 'not accepted') + (m.error ? ' (' + esc(m.error) + ')' : '') + '</small></div>';
+        }).join('') : '';
+        return '<div class="x-person-row"><b>' + esc(a.name) + '</b><br><small>' + esc(a.email) + ' · ' + esc(a.role) + '</small>' +
+          '<p class="x-muted">Device notifications saved: <b>' + (a.deviceSubscriptions ? 'yes (' + a.deviceSubscriptions + ')' : 'no') + '</b></p>' +
+          resets + relay + '</div>';
+      }).join('');
+    } catch (e) { if (out) out.innerHTML = '<p class="x-muted">' + esc(e.message) + '</p>'; }
+  };
+
   /* ── Report an absence from the phone ──────────────────────────────── */
   async function upcomingShifts() {
     var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -577,7 +612,7 @@
     if (!real()) return;
     await ensureMe();
     if (p === 'dash' || p === 'mgrdash') { refreshOnNow('pg-' + p); lastOnNow = Date.now(); }
-    if (p === 'reports') { exportCard('pg-reports'); summaryCard('pg-reports'); loadSummary(false); }
+    if (p === 'reports') { exportCard('pg-reports'); summaryCard('pg-reports'); loadSummary(false); diagnosticsCard('pg-reports'); }
     if (p === 'shifts') { myWeekButton('pg-shifts'); absenceCard('pg-shifts'); }
     if (p === 'email') mailCard();
     if (p === 'addshift') weekTemplatesCard('pg-addshift');
