@@ -456,8 +456,17 @@ else window.addEventListener('load', () => setTimeout(install, 400));
 
 /* Home screen is the Dashboard, and the bottom tabs are mirrored in the left drawer. */
 (function(){
+  function hideDrawerDuplicates(){
+    var box=document.getElementById('v3-sbquick');
+    if(!box) return;
+    document.querySelectorAll('#sb .nav .ni').forEach(function(el){
+      if(box.contains(el)) return;
+      var p=el.getAttribute('data-p');
+      if(p==='shifts'||p==='swaps'){ el.style.display='none'; }
+    });
+  }
   function drawerMirror(){
-    if (document.getElementById('v3-sbquick')) return;
+    if (document.getElementById('v3-sbquick')) { hideDrawerDuplicates(); return; }
     var nav = document.querySelector('#sb .nav');
     if (!nav) return;
     var box = document.createElement('div');
@@ -472,6 +481,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     box.querySelectorAll('button[data-p]').forEach(function(b){
       b.onclick = function(){ if (typeof go === 'function') go(b.dataset.p); };
     });
+    hideDrawerDuplicates();
   }
   function boot(){
     drawerMirror();
