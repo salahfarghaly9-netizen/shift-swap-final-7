@@ -55,12 +55,30 @@ router.post('/birthdays/:id/wish', async (req, res) => {
     const person = await User.findOne({ _id: req.params.id, isActive: true, birthdayVisible: true }).select('name').lean();
     if (!person) return res.status(404).json({success:false,message:'That person is not in the birthday list.'});
     const day = new Date().toISOString().slice(0,10);
+    /* two greetings the person can choose between; the rule stays one per
+       sender per person per day, whatever the wording */
+    const warm = String(req.body && req.body.style || '') === 'warm';
+    const text = warm
+      ? req.user.name + ' says: happy birthday, and a great year ahead.'
+      : req.user.name + ' wished you a happy birthday.';
     const note = await require('../services/notificationService').notify(
-      person._id, 'birthday_wish', 'Happy birthday!',
-      req.user.name + ' wished you a happy birthday.', null, null, 'birthday:' + person._id + ':' + req.user._id + ':' + day);
+      person._id, 'birthday_wish', 'Happy birthday!', text, null, null, 'birthday:' + person._id + ':' + req.user._id + ':' + day);
     if (!note) return res.json({ success:true, already:true, message:'You already wished them today.' });
     res.json({ success:true, wished: person.name });
   } catch(err) { res.status(500).json({success:false,message:err.message}); }
+});
+
+/* How many birthday greetings went out this month. Count only, no names. */
+router.get('/birthdays/summary', managerOnly, async (req, res) => {
+  try {
+    const since = new Date(Date.now() - 40 * 86400000);
+    const rows = await Notification.find({ type: 'birthday_wish', createdAt: { $gte: since } }).select('createdAt').lean();
+    const cairoMonth = d => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).formatToParts(d).map(x => [x.type, x.value]));
+    const now = cairoMonth(new Date());
+    const count = rows.filter(r => { const m = cairoMonth(new Date(r.createdAt)); return m.year === now.year && m.month === now.month; }).length;
+    const label = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', month: 'long', year: 'numeric' }).format(new Date());
+    res.json({ success: true, month: label, count });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
 router.get('/', async (req, res) => {
