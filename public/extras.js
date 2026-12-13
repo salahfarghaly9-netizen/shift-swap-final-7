@@ -406,48 +406,29 @@
     setTimeout(showTour, 1200);
   }
 
-  /* ── Birthdays ─────────────────────────────────────────────────────── */
+  /* ── Birthdays: a small card, and only on a day with a birthday ────── */
   async function birthdayCard(containerId) {
     if (!real()) return;
     var box = document.getElementById(containerId);
     if (!box || document.getElementById('x-bd-card')) return;
     var d;
     try { d = await api('/users/birthdays'); } catch (e) { return; }
-    if (document.getElementById('x-bd-card')) return;
-    var mine = d.mine || { birthday: '', visible: false };
     var today = (d.today || []).filter(function (t) { return !t.you; });
-    var lines = today.length ? today.map(function (t) {
-      return '<div class="x-person-row"><div class="x-row" style="justify-content:space-between;align-items:center"><div><b>🎂 ' + esc(t.name) + '</b><br><small>birthday today' + (t.department ? ' · ' + esc(t.department) : '') + '</small></div>' +
-        '<button class="x-btn" onclick="xWishBirthday(\'' + t.id + '\',\'' + esc(t.name).replace(/'/g, '') + '\')">هنّيه</button></div></div>';
-    }).join('') : '<p class="x-muted">No birthdays today.</p>';
-    var mineTxt = mine.birthday ? ('Your birthday is saved as ' + esc(mine.birthday) + (mine.visible ? ' and the team can see it.' : ' but hidden from the team.')) : 'You have not added your birthday yet.';
-    var bdHtml = '<section class="x-card" id="x-bd-card">' +
-      '<div class="x-head"><h3>Birthdays</h3><span class="x-pill">Day and month only</span></div>' +
-      lines +
-      '<p class="x-muted" style="margin-top:10px">' + mineTxt + '</p>' +
-      '<div class="x-row"><input class="x-inp" type="date" id="x-bd-date" value="' + esc(mine.birthday || '') + '">' +
-      '<label class="x-muted" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="x-bd-vis" style="width:18px;height:18px"' + (mine.visible ? ' checked' : '') + '> Show it to the team</label>' +
-      '<button class="x-btn" onclick="xSaveBirthday()">Save</button></div>' +
-      '<p class="x-muted">Only the day and month are used, never the year, so nobody sees an age. Hidden until you turn it on.</p>' +
-      '<p class="x-muted" id="x-bd-msg"></p></section>';
-    var bdHead = box.querySelector('.ph');
-    if (bdHead) bdHead.insertAdjacentHTML('afterend', bdHtml); else box.insertAdjacentHTML('beforeend', bdHtml);
+    if (!today.length) return; /* nothing today: no card at all */
+    if (document.getElementById('x-bd-card')) return;
+    var names = today.map(function (t) { return t.name; }).join(', ');
+    var html = '<section class="x-card" id="x-bd-card">' +
+      '<div class="x-row" style="justify-content:space-between;align-items:center;gap:10px">' +
+      '<div><b>🎂 ' + esc(names) + '</b><br><small>' + (today.length === 1 ? 'has a birthday today' : 'have birthdays today') + '</small></div>' +
+      '<button class="x-btn" onclick="xWishBirthday(\'' + today[0].id + '\',\'' + esc(today[0].name).replace(/'/g, '') + '\')">هنّيه</button>' +
+      '</div></section>';
+    var head = box.querySelector('.ph');
+    if (head) head.insertAdjacentHTML('afterend', html); else box.insertAdjacentHTML('afterbegin', html);
   }
-  window.xSaveBirthday = async function () {
-    var msg = document.getElementById('x-bd-msg');
-    try {
-      var v = document.getElementById('x-bd-date').value;
-      var d = await api('/users/me/birthday', { method: 'PATCH', body: JSON.stringify({ birthday: v, visible: document.getElementById('x-bd-vis').checked }) });
-      if (msg) msg.textContent = d.birthday ? ('Saved. ' + (d.visible ? 'The team will see it on the day.' : 'It stays hidden from the team.')) : 'Birthday removed.';
-      toast('success', 'Birthday saved');
-      var card = document.getElementById('x-bd-card'); if (card) card.remove();
-      await birthdayCard('pg-dash');
-    } catch (e) { if (msg) msg.textContent = e.message; }
-  };
   window.xWishBirthday = async function (id, name) {
     try {
-      var d = await api('/users/birthdays/' + id + '/wish', { method: 'POST', body: '{}' });
-      toast('success', d.already ? 'You already wished ' + name + ' today' : 'Wish sent to ' + name);
+      var d = await api('/users/birthdays/' + id + '/wish', { method: 'POST', body: JSON.stringify({ style: 'short' }) });
+      toast('success', d.already ? 'You already wished ' + name + ' today' : 'Greeting sent to ' + name);
     } catch (e) { toast('error', e.message); }
   };
 
