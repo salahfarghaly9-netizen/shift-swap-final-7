@@ -454,42 +454,8 @@ if (document.readyState === 'complete' || document.readyState === 'interactive')
 else window.addEventListener('load', () => setTimeout(install, 400));
 })();
 
-/* Home screen is the Dashboard, and the bottom tabs are mirrored in the left drawer. */
+/* Home screen is the Dashboard. The drawer is left in its original shape. */
 (function(){
-  function hideDrawerDuplicates(){
-    var box=document.getElementById('v3-sbquick');
-    if(!box) return;
-    document.querySelectorAll('#sb .nav .ni').forEach(function(el){
-      if(box.contains(el)) return;
-      var p=el.getAttribute('data-p');
-      if(p==='shifts'||p==='swaps'||p==='post'||p==='trade'){ el.style.display='none'; }
-    });
-  }
-  function drawerMirror(){
-    if (document.getElementById('v3-sbquick')) { hideDrawerDuplicates(); return; }
-    var nav = document.querySelector('#sb .nav');
-    if (!nav) return;
-    var box = document.createElement('div');
-    box.id = 'v3-sbquick';
-    box.innerHTML = '<span class="nl">Menu</span>' + [
-      ['shifts', 'My week', '\u{1F4C5}'],
-      ['teamroster', 'Team', '\u{1F465}'],
-      ['swaps', 'Swap', '\u21C4'],
-      ['approvals', 'Approvals', '\u2713']
-    ].map(function(x){ return '<button class="ni" data-p="' + x[0] + '"><span class="nic">' + x[2] + '</span> ' + x[1] + '</button>'; }).join('');
-    nav.insertBefore(box, nav.firstChild);
-    box.querySelectorAll('button[data-p]').forEach(function(b){
-      b.onclick = function(){ if (typeof go === 'function') go(b.dataset.p); };
-    });
-    hideDrawerDuplicates();
-  }
-  function boot(){
-    drawerMirror();
-    setTimeout(drawerMirror, 600);
-    setTimeout(drawerMirror, 1800);
-  }
-  if (document.readyState === 'complete' || document.readyState === 'interactive') setTimeout(boot, 200);
-  else document.addEventListener('DOMContentLoaded', function(){ setTimeout(boot, 200); });
   try { if (typeof TITLES === 'object' && TITLES) { TITLES.teamroster = 'Team schedule'; } } catch(e){}
   if (typeof window.setMode === 'function') {
     var base = window.setMode;
@@ -637,26 +603,22 @@ else window.addEventListener('load', () => setTimeout(install, 400));
    Four bottom tabs only. Everything else sits in one ordered list in the
    drawer, which the ☰ button in the header opens on every page. */
 (function () {
-  var MORE = [
-    ['reports', 'Reports', '\u{1F4CA}'],
-    ['bday', 'Birthdays', '\u{1F382}'],
-    ['icd10', 'Diagnostic codes', '\u{1F50E}'],
-    ['settings', 'Settings', '\u2699\uFE0F']
-  ];
-  var ALSO = [
+  /* His order: the five items he named at the top, then Settings and the rest. */
+  var TOP = [
     ['dash', 'Dashboard', '\u229E', ''],
     ['teamroster', 'Team schedule', '\u{1F5D3}', ''],
-    ['team', 'Team directory', '\u{1F465}', ''],
-    ['addshift', 'Add Shift', '\uFF0B', 'manager'],
-    ['brk', 'Break timer', '\u2615', ''],
-    ['gcal', 'Google Calendar', '\u{1F4C6}', ''],
-    ['notes', 'Shift notes', '\u{1F4CB}', ''],
-    ['planner', 'Weekly planner', '\u{1F4C5}', ''],
-    ['trade', 'Swap market', '\u{1F504}', ''],
-    ['history', 'My history', '\u25F7', '']
+    ['shifts', 'My week', '\u{1F4C5}', ''],
+    ['reports', 'Reports', '\u{1F4CA}', 'manager'],
+    ['bday', 'Birthdays', '\u{1F382}', '']
   ];
+  var SECOND = [
+    ['settings', 'Settings', '\u2699\uFE0F', '']
+  ];
+  /* Gone for good: Google Calendar, Shift notes and the code lookup. The four
+     that moved into the top group are hidden in the old list so they show once. */
+  var HIDE = ['dash', 'mgrdash', 'shifts', 'bday', 'reports', 'gcal', 'notes', 'icd10'];
   var TITLES_EXTRA = {
-    settings: 'Settings', icd10: 'Diagnostic codes', teamroster: 'Team schedule',
+    settings: 'Settings', teamroster: 'Team schedule', shifts: 'My week',
     team: 'Team directory', addshift: 'Add Shift', bday: 'Birthdays', reports: 'Reports'
   };
 
@@ -704,13 +666,6 @@ else window.addEventListener('load', () => setTimeout(install, 400));
         '<div class="x-row"><input class="x-inp" type="date" id="st-bd-date"><label class="x-muted" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="st-bd-vis" style="width:18px;height:18px"> Show it to the team</label><button class="x-btn" id="st-bd-save">Save</button></div>' +
         '<p class="x-muted" id="st-bd-msg"></p></section>';
       parent.appendChild(s);
-    }
-    if (!document.getElementById('pg-icd10')) {
-      var i = document.createElement('div');
-      i.className = 'pg'; i.id = 'pg-icd10';
-      i.innerHTML = '<div class="ph"><h2>Diagnostic codes</h2><p>Type a diagnosis in Arabic or English, or a code, and confirm the code yourself.</p></div>' +
-        '<section class="x-card" style="padding:0"><iframe src="/icd10.html" title="Diagnostic codes" style="width:100%;height:70vh;border:0;border-radius:16px"></iframe></section>';
-      parent.appendChild(i);
     }
     wireSettings();
   }
@@ -814,44 +769,72 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   window.getBdayPage = renderBirthdays;
   window.renderBirthdays = renderBirthdays;
 
-  /* ── the drawer becomes one ordered list ─────────────────────────── */
+  /* ── the drawer: his order at the top, the rest of the menu below ──────── */
+  /* Icons match the set the rest of the drawer uses. */
+  var ICONS = {
+    dash: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    teamroster: '<path d="M3 4h18v16H3z"/><path d="M3 9h18M9 4v16"/>',
+    shifts: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/>',
+    reports: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
+    bday: '<rect x="3" y="10" width="18" height="11" rx="1"/><path d="M3 14h18M12 10v11"/><path d="M12 10C9.6 10 8 8.6 8 7.2A2.4 2.4 0 0 1 12 5.4 2.4 2.4 0 0 1 16 7.2C16 8.6 14.4 10 12 10z"/>',
+    settings: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
+  };
+  function moreItem(p, label) {
+    return '<button class="ni" data-p="' + p + '" data-more="' + p + '"><span class="nic" data-v2="1">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[p] || ICONS.settings) + '</svg></span> ' + label + '</button>';
+  }
   function buildDrawer() {
     var nav = document.querySelector('#sb .nav');
     if (!nav) return;
     var quick = document.getElementById('v3-sbquick');
     if (quick) quick.style.display = 'none';
-    nav.querySelectorAll('.ni').forEach(function (el) { if (!el.closest('#v3-morebox')) el.style.display = 'none'; });
-    var existing = document.getElementById('v3-morebox');
-    if (existing) {
-      /* the person's role is only known after sign-in, so rebuild when it changes */
-      var want = isManager() ? 'manager' : 'employee';
-      if (existing.dataset.role !== want) { existing.remove(); } else { markDrawer(); return; }
+    var want = isManager() ? 'manager' : 'employee';
+    var box = document.getElementById('v3-morebox');
+    if (box && box.dataset.role !== want) { box.remove(); box = null; }
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'v3-morebox';
+      var html = '<span class="nl">Menu</span>';
+      TOP.forEach(function (x) {
+        if (x[3] === 'manager' && !isManager()) return;
+        html += moreItem(x[0], x[1]);
+      });
+      html += '<span class="nl" style="margin-top:10px">More</span>';
+      SECOND.forEach(function (x) { html += moreItem(x[0], x[1]); });
+      box.innerHTML = html;
+      box.dataset.role = want;
+      nav.insertBefore(box, nav.firstChild);
+      box.querySelectorAll('button[data-more]').forEach(function (b) {
+        b.onclick = function () {
+          var p = b.dataset.more;
+          if (p === 'dash' && isManager()) p = 'mgrdash';
+          var sb = document.getElementById('sb'); if (sb) sb.classList.remove('open');
+          go(p);
+        };
+      });
     }
-    var box = document.createElement('div');
-    box.id = 'v3-morebox';
-    var html = '<span class="nl">More</span>';
-    MORE.forEach(function (x) { html += '<button class="ni" data-more="' + x[0] + '"><span class="nic">' + x[2] + '</span> ' + x[1] + '</button>'; });
-    html += '<span class="nl" style="margin-top:10px">Also in Systo</span>';
-    ALSO.forEach(function (x) {
-      if (x[3] === 'manager' && !isManager()) return;
-      html += '<button class="ni" data-more="' + x[0] + '"><span class="nic">' + x[2] + '</span> ' + x[1] + '</button>';
-    });
-    box.innerHTML = html;
-    box.dataset.role = isManager() ? 'manager' : 'employee';
-    nav.insertBefore(box, nav.firstChild);
-    box.querySelectorAll('button[data-more]').forEach(function (b) {
-      b.onclick = function () {
-        var p = b.dataset.more;
-        var sb = document.getElementById('sb'); if (sb) sb.classList.remove('open');
-        go(p);
-      };
-    });
+    applyDrawer();
     markDrawer();
+  }
+
+  /* The rest of the menu keeps the shape the app always had: the items he asked
+     to remove stay out, and the ones now in the top group are not repeated. */
+  function applyDrawer() {
+    document.querySelectorAll('#sb .nav .ni').forEach(function (el) {
+      if (el.closest('#v3-morebox')) return;
+      var p = el.getAttribute('data-p');
+      var injectedTeamSchedule = !p && /Team schedule/.test(el.textContent || '');
+      if ((p && HIDE.indexOf(p) >= 0) || injectedTeamSchedule) el.style.display = 'none';
+      else el.style.display = '';
+    });
   }
   function markDrawer() {
     var cur = document.querySelector('.pg.on');
     var p = cur && cur.id ? cur.id.replace(/^pg-/, '') : '';
-    document.querySelectorAll('#v3-morebox button[data-more]').forEach(function (b) { b.classList.toggle('on', b.dataset.more === p); });
+    if (p === 'mgrdash') p = 'dash';
+    document.querySelectorAll('#v3-morebox button[data-more]').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.more === p);
+    });
   }
 
   /* The drawer opens from a header button that is visible at every width,
