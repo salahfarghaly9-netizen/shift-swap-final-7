@@ -608,15 +608,25 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     ['dash', 'Dashboard', '\u229E', ''],
     ['teamroster', 'Team schedule', '\u{1F5D3}', ''],
     ['shifts', 'My week', '\u{1F4C5}', ''],
-    ['reports', 'Reports', '\u{1F4CA}', 'manager'],
-    ['bday', 'Birthdays', '\u{1F382}', '']
+    ['swaps', 'Swap', '\u21C4', ''],
+    ['reports', 'Reports', '\u{1F4CA}', 'manager']
+  ];
+  /* Under the menu: Birthdays, then Settings, then one More box. */
+  var THEN = [
+    ['bday', 'Birthdays', '\u{1F382}', ''],
+    ['settings', 'Settings', '\u2699\uFE0F', '']
+  ];
+  var INMORE = [
+    ['brk', 'Break Timer', '', ''],
+    ['planner', 'Weekly Planner', '', ''],
+    ['history', 'My History', '', '']
   ];
   var SECOND = [
     ['settings', 'Settings', '\u2699\uFE0F', '']
   ];
   /* Gone for good: Google Calendar, Shift notes and the code lookup. The four
      that moved into the top group are hidden in the old list so they show once. */
-  var HIDE = ['dash', 'mgrdash', 'shifts', 'bday', 'reports', 'gcal', 'notes', 'icd10'];
+  var HIDE = ['dash', 'mgrdash', 'shifts', 'bday', 'reports', 'gcal', 'notes', 'icd10', 'trade', 'post', 'swaps'];
   var TITLES_EXTRA = {
     settings: 'Settings', teamroster: 'Team schedule', shifts: 'My week',
     team: 'Team directory', addshift: 'Add Shift', bday: 'Birthdays', reports: 'Reports'
@@ -788,7 +798,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     if (!nav) return;
     var quick = document.getElementById('v3-sbquick');
     if (quick) quick.style.display = 'none';
-    var want = isManager() ? 'manager' : 'employee';
+    var want = (typeof MODE !== 'undefined' && MODE === 'emp') ? 'employee' : (isManager() ? 'manager' : 'employee');
     var box = document.getElementById('v3-morebox');
     if (box && box.dataset.role !== want) { box.remove(); box = null; }
     if (!box) {
@@ -799,8 +809,10 @@ else window.addEventListener('load', () => setTimeout(install, 400));
         if (x[3] === 'manager' && !isManager()) return;
         html += moreItem(x[0], x[1]);
       });
-      html += '<span class="nl" style="margin-top:10px">More</span>';
-      SECOND.forEach(function (x) { html += moreItem(x[0], x[1]); });
+      THEN.forEach(function (x) { html += moreItem(x[0], x[1]); });
+      html += '<details class="navmore" style="margin-top:10px"><summary style="cursor:pointer;color:#c9dce4;font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:10px 0 8px">More</summary>';
+      INMORE.forEach(function (x) { html += moreItem(x[0], x[1]); });
+      html += '</details>';
       box.innerHTML = html;
       box.dataset.role = want;
       nav.insertBefore(box, nav.firstChild);
@@ -824,7 +836,8 @@ else window.addEventListener('load', () => setTimeout(install, 400));
       if (el.hasAttribute('data-more') || el.closest('#v3-morebox')) return;
       var p = el.getAttribute('data-p');
       var injectedTeamSchedule = !p && /Team schedule/.test(el.textContent || '');
-      if ((p && HIDE.indexOf(p) >= 0) || injectedTeamSchedule) el.style.display = 'none';
+      var injectedEmail = !p && /Email alerts/.test(el.textContent || '');
+      if ((p && HIDE.indexOf(p) >= 0) || injectedTeamSchedule || injectedEmail) el.style.display = 'none';
       else el.style.display = '';
     });
   }
@@ -868,6 +881,9 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     if (!tabs) return;
     var more = tabs.querySelector('[data-go="more"]');
     if (more) more.remove();
+    /* Approvals is a manager screen; an employee has nothing to approve. */
+    var ap = tabs.querySelector('[data-go="approvals"]');
+    if (ap) ap.style.display = isManager() ? '' : 'none';
     tabs.querySelectorAll('.v3-tab').forEach(function (b) {
       if (['shifts', 'teamroster', 'swaps', 'approvals'].indexOf(b.dataset.go) < 0) b.remove();
     });
@@ -878,7 +894,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     var base = window.go;
     window.go = function (p) {
       var r = base.apply(this, arguments);
-      try { markDrawer(); patchTitles(); if (p === 'bday') renderBirthdays(); } catch (e) {}
+      try { buildDrawer(); markDrawer(); patchTitles(); fourTabs(); if (p === 'bday') renderBirthdays(); } catch (e) {}
       return r;
     };
     window.go.__nav4 = true;
