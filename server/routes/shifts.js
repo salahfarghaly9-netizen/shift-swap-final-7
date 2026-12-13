@@ -3,6 +3,7 @@ const { body, validationResult } = require('express-validator');
 const Audit=require('../models/ScheduleAudit');
 const Shift = require('../models/Shift');
 const { protect, managerOnly } = require('../middleware/auth');
+const { diff, notifyChanges } = require('../services/scheduleChanges');
 const router = express.Router();
 router.use(protect);
 
@@ -68,6 +69,14 @@ router.patch('/:id', async (req, res) => {
     allowed.forEach(k => { if(req.body[k]!==undefined) shift[k]=req.body[k]; });
     await shift.save();
     await Audit.create({actor:req.user._id,action:'shift_updated',resource:String(shift._id),before,after:shift.toObject()});
+    /* A manager moving or retiming someone else's shift is a schedule change:
+       tell that person the day and the old and new time. Nobody else hears. */
+    if(req.user.role==='manager'&&String(shift.user)!==String(req.user._id)){
+      const oldSlot={date:new Date(before.date).toISOString().slice(0,10),startTime:before.startTime,endTime:before.endTime,type:before.type};
+      const newSlot={date:new Date(shift.date).toISOString().slice(0,10),startTime:shift.startTime,endTime:shift.endTime,type:shift.type};
+      const changes=diff([oldSlot],[newSlot]);
+      if(changes.length)await notifyChanges(shift.user,changes);
+    }
     res.json({success:true, shift});
   } catch(err) { res.status(500).json({success:false,message:err.message}); }
 });
@@ -77,6 +86,11 @@ router.delete('/:id', managerOnly, async (req, res) => {
     const shift = await Shift.findByIdAndDelete(req.params.id);
     if (!shift) return res.status(404).json({success:false,message:'Shift not found'});
     await Audit.create({actor:req.user._id,action:'shift_deleted',resource:String(shift._id),before:shift.toObject()});
+    if(String(shift.user)!==String(req.user._id)){
+      const gone={date:new Date(shift.date).toISOString().slice(0,10),startTime:shift.startTime,endTime:shift.endTime,type:shift.type};
+      const changes=diff([gone],[]);
+      if(changes.length)await notifyChanges(shift.user,changes);
+    }
     res.json({success:true,message:'Shift deleted'});
   } catch(err) { res.status(500).json({success:false,message:err.message}); }
 });
