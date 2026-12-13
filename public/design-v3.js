@@ -425,6 +425,9 @@ function showEmployeeQuote(){
     target.id = 'dash-quote-widget-emp';
     dashboard.appendChild(copy);
   }
+  /* The overtime card belongs at the very bottom, under the quote card. */
+  const otCard = dashboard.querySelector('.card.scheduled-overtime');
+  if (otCard && otCard.nextElementSibling) dashboard.appendChild(otCard);
   if (target.textContent !== source.textContent) target.replaceChildren(...Array.from(source.childNodes, node => node.cloneNode(true)));
 }
 
