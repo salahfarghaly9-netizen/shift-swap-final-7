@@ -832,7 +832,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
 
   /* The rest of the menu keeps the shape the app always had: the items he asked
      to remove stay out, and the ones now in the top group are not repeated. */
-  var HIDE_MANAGER_DUPES = ['mgrdash', 'bday', 'gcal', 'notes', 'planner', 'trade', 'reports', 'shifts', 'swaps'];
+  var HIDE_MANAGER_DUPES = ['mgrdash', 'bday', 'gcal', 'notes', 'planner', 'trade', 'reports', 'shifts', 'swaps', 'approvals', 'team'];
   function applyDrawer() {
     /* The ordered box above replaces the old employee list entirely. */
     var ne = document.getElementById('ne');
@@ -912,8 +912,27 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     window.go.__nav4 = true;
   }
 
+  /* The Employee / Manager switch was a testing aid. It stays only for the
+     owner account and only when this page is opened with ?adminview=1, so a
+     normal user can never flip themselves into the manager view. */
+  function gateModeSwitch() {
+    var box = document.getElementById('mtsw');
+    if (!box) return;
+    var m = me();
+    var owner = !!m && (m.role === 'manager') && /salahfarghaly9@gmail\.com$/i.test(m.email || '');
+    var allowed = owner && /[?&]adminview=1/.test(location.search);
+    box.style.display = allowed ? '' : 'none';
+    if (!allowed && typeof MODE !== 'undefined') {
+      try { MODE = isManager() ? 'mgr' : 'emp'; } catch (e) {}
+      var ne = document.getElementById('ne'), nm = document.getElementById('nm');
+      if (ne) ne.style.display = isManager() ? 'none' : 'block';
+      if (nm) nm.style.display = isManager() ? 'block' : 'none';
+    }
+  }
+
   function boot() {
     hookGo();
+    gateModeSwitch();
     watchBirthdayPage();
     if (currentPage() === 'bday' && !document.getElementById('bd-today')) { try { renderBirthdays(); } catch (e) {} }
     fourTabs();
