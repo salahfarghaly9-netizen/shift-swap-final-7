@@ -489,3 +489,127 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     };
   }
 })();
+
+/* Idea 10: share my week as an image, ready for WhatsApp. */
+(function(){
+  function iso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function weekSunday(){
+    if(typeof WEEK!=='undefined'&&WEEK){ var p=String(WEEK).slice(0,10).split('-').map(Number); return new Date(p[0],p[1]-1,p[2]); }
+    var d=new Date(); d.setDate(d.getDate()-d.getDay()); return d;
+  }
+  var DAYN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function byDay(){
+    var map={}, list=(typeof MY_SH!=='undefined'&&MY_SH)||[];
+    list.forEach(function(s){ if(!s||!s.date)return; map[iso(new Date(s.date))]=s; });
+    return map;
+  }
+  function hrs(s){
+    if(!s||!s.s||!s.e)return 0;
+    var a=String(s.s).split(':').map(Number), b=String(s.e).split(':').map(Number);
+    var m=(b[0]*60+b[1])-(a[0]*60+a[1]); if(m<=0)m+=1440; return m/60;
+  }
+  function isLeave(t){ return /Leave/i.test(String(t||'')); }
+  function typeName(t){ var m={AnnualLeave:'Annual leave',SickLeave:'Sick leave',Half:'Half shift',Training:'Training',Morning:'Morning',Afternoon:'Afternoon',Night:'Night'}; return m[String(t||'')]||String(t||''); }
+  function tone(s){
+    if(!s) return '#9AA5A0';
+    if(/Annual/i.test(s.t)) return '#C98A00';
+    if(/Sick/i.test(s.t)) return '#B3261E';
+    if(/Leave/i.test(s.t)) return '#C2185B';
+    if(s.workMode==='Office') return '#2563EB';
+    if(s.workMode==='Home') return '#0F9D8F';
+    return '#9AA5A0';
+  }
+  function round(x,rx,ry,w,h,r){ x.beginPath(); x.moveTo(rx+r,ry); x.arcTo(rx+w,ry,rx+w,ry+h,r); x.arcTo(rx+w,ry+h,rx,ry+h,r); x.arcTo(rx,ry+h,rx,ry,r); x.arcTo(rx,ry,rx+w,ry,r); x.closePath(); }
+  function build(){
+    var map=byDay(), mon=weekSunday(), sun=new Date(mon); sun.setDate(sun.getDate()+6);
+    var shifts=0, total=0;
+    for(var i=0;i<7;i++){ var d=new Date(mon); d.setDate(d.getDate()+i); var s=map[iso(d)]; if(s){ shifts++; if(!isLeave(s.t)) total+=hrs(s); } }
+    var W=1080, H=1420;
+    var c=document.createElement('canvas'); c.width=W; c.height=H;
+    var x=c.getContext('2d');
+    x.fillStyle='#F4F6F4'; x.fillRect(0,0,W,H);
+    x.fillStyle='#0F766E'; x.fillRect(0,0,W,10);
+    x.fillStyle='#0E1F1C'; x.font='700 34px -apple-system,Segoe UI,Roboto,sans-serif';
+    x.fillText('Systo', 64, 96);
+    x.fillStyle='#6B7C77'; x.font='400 24px -apple-system,Segoe UI,Roboto,sans-serif';
+    x.fillText('Shift swap', 176, 96);
+    x.fillStyle='#0E1F1C'; x.font='700 60px -apple-system,Segoe UI,Roboto,sans-serif';
+    x.fillText('My week', 64, 176);
+    var who=(typeof ME!=='undefined'&&ME&&ME.name)?ME.name:'';
+    var dept=(typeof ME!=='undefined'&&ME&&ME.dept)?ME.dept:'';
+    x.fillStyle='#6B7C77'; x.font='400 26px -apple-system,Segoe UI,Roboto,sans-serif';
+    x.fillText((who?(who+' · '):'')+(dept?dept+' · ':'')+mon.getDate()+' '+MON[mon.getMonth()]+' – '+sun.getDate()+' '+MON[sun.getMonth()]+' '+sun.getFullYear(), 64, 218);
+    x.fillStyle='#0F766E'; x.font='600 26px -apple-system,Segoe UI,Roboto,sans-serif';
+    x.fillText(shifts+' shifts · '+Math.round(total*10)/10+' h', 64, 262);
+    var y=306;
+    for(var i2=0;i2<7;i2++){
+      var d2=new Date(mon); d2.setDate(d2.getDate()+i2);
+      var s2=map[iso(d2)];
+      x.fillStyle='#FFFFFF'; round(x,48,y,W-96,124,26); x.fill();
+      x.fillStyle=tone(s2); round(x,48,y,10,124,5); x.fill();
+      x.fillStyle='#0E1F1C'; x.font='700 34px -apple-system,Segoe UI,Roboto,sans-serif';
+      x.fillText(DAYN[d2.getDay()]+' '+d2.getDate(), 88, y+52);
+      x.fillStyle='#8A9A95'; x.font='400 22px -apple-system,Segoe UI,Roboto,sans-serif';
+      x.fillText(MON[d2.getMonth()], 88, y+88);
+      if(s2){
+        x.fillStyle='#0E1F1C'; x.font='600 34px -apple-system,Segoe UI,Roboto,sans-serif';
+        x.fillText(isLeave(s2.t)?typeName(s2.t):(s2.s+' – '+s2.e), 300, y+56);
+        x.fillStyle='#6B7C77'; x.font='400 24px -apple-system,Segoe UI,Roboto,sans-serif';
+        x.fillText(isLeave(s2.t)?'Not swappable':(s2.workMode==='Office'?'In the office':s2.workMode==='Home'?'At home':'Location not set'), 300, y+94);
+        x.textAlign='right'; x.fillStyle='#0E1F1C'; x.font='700 30px -apple-system,Segoe UI,Roboto,sans-serif';
+        x.fillText(isLeave(s2.t)?'':'', W-88, y+64);
+        if(!isLeave(s2.t)){ x.fillStyle='#6B7C77'; x.font='400 24px -apple-system,Segoe UI,Roboto,sans-serif'; x.fillText(Math.round(hrs(s2)*10)/10+' h', W-88, y+64); }
+        x.textAlign='left';
+      } else {
+        x.fillStyle='#8A9A95'; x.font='600 32px -apple-system,Segoe UI,Roboto,sans-serif';
+        x.fillText('Day off', 300, y+68);
+      }
+      y+=140;
+    }
+    x.fillStyle='#8A9A95'; x.font='400 22px -apple-system,Segoe UI,Roboto,sans-serif';
+    x.fillText('Shared from Systo · times are Cairo time', 64, H-40);
+    return c;
+  }
+  function overlay(canvas){
+    var old=document.getElementById('week-share-layer'); if(old)old.remove();
+    var layer=document.createElement('div'); layer.id='week-share-layer';
+    layer.style.cssText='position:fixed;inset:0;background:rgba(10,20,18,.75);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px';
+    var img=new Image(); img.src=canvas.toDataURL('image/png');
+    img.style.cssText='max-width:100%;max-height:70vh;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.4)';
+    var bar=document.createElement('div'); bar.style.cssText='display:flex;gap:8px;width:100%;max-width:420px';
+    var mk=function(label,bg,fg){ var b=document.createElement('button'); b.textContent=label; b.style.cssText='flex:1;padding:14px;border-radius:12px;border:0;font-size:15px;font-weight:600;background:'+bg+';color:'+fg; return b; };
+    var share=mk('Share','#0F766E','#fff'), save=mk('Download','#fff','#0E1F1C'), close=mk('Close','#2B3B37','#fff');
+    bar.appendChild(share); bar.appendChild(save); bar.appendChild(close);
+    layer.appendChild(img); layer.appendChild(bar); document.body.appendChild(layer);
+    close.onclick=function(){ layer.remove(); };
+    save.onclick=function(){ var a=document.createElement('a'); a.download='my-week.png'; a.href=canvas.toDataURL('image/png'); a.click(); };
+    share.onclick=function(){
+      try{
+        canvas.toBlob(function(blob){
+          if(!blob){ save.click(); return; }
+          var file=new File([blob],'my-week.png',{type:'image/png'});
+          if(navigator.canShare&&navigator.canShare({files:[file]})){ navigator.share({files:[file],title:'My week'}).catch(function(){ save.click(); }); }
+          else save.click();
+        },'image/png');
+      }catch(e){ save.click(); }
+    };
+  }
+  function inject(){
+    var head=document.querySelector('#v3-week .v3-week-head');
+    if(!head||document.getElementById('share-week-btn'))return;
+    var b=document.createElement('button'); b.id='share-week-btn'; b.type='button'; b.textContent='Share my week';
+    b.style.cssText='margin-top:8px;padding:10px 14px;border-radius:11px;border:1px solid #CBD5CF;background:#fff;color:#0E1F1C;font-size:13px;font-weight:600';
+    b.onclick=function(){ try{ overlay(build()); }catch(e){ if(typeof toast==='function')toast('error','Could not build the image'); } };
+    var sub=head.querySelector('.v3-sub');
+    if(sub&&sub.parentNode){ sub.parentNode.appendChild(b); } else { head.appendChild(b); }
+  }
+  function watch(){
+    inject();
+    var host=document.getElementById('pg-shifts');
+    if(host&&window.MutationObserver){ new MutationObserver(function(){ inject(); }).observe(host,{childList:true,subtree:true}); }
+    setTimeout(inject,1200); setTimeout(inject,2600);
+  }
+  if(document.readyState==='complete'||document.readyState==='interactive')setTimeout(watch,900);
+  else document.addEventListener('DOMContentLoaded',function(){ setTimeout(watch,900); });
+})();
