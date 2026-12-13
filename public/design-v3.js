@@ -805,8 +805,9 @@ else window.addEventListener('load', () => setTimeout(install, 400));
       box = document.createElement('div');
       box.id = 'v3-morebox';
       var html = '<span class="nl">Menu</span>';
+      var empMode = (typeof MODE !== 'undefined' && MODE === 'emp');
       TOP.forEach(function (x) {
-        if (x[3] === 'manager' && !isManager()) return;
+        if (x[3] === 'manager' && (!isManager() || empMode)) return;
         html += moreItem(x[0], x[1]);
       });
       THEN.forEach(function (x) { html += moreItem(x[0], x[1]); });
@@ -831,13 +832,18 @@ else window.addEventListener('load', () => setTimeout(install, 400));
 
   /* The rest of the menu keeps the shape the app always had: the items he asked
      to remove stay out, and the ones now in the top group are not repeated. */
+  var HIDE_MANAGER_DUPES = ['mgrdash', 'bday', 'gcal', 'notes', 'planner', 'trade', 'reports', 'shifts', 'swaps'];
   function applyDrawer() {
+    /* The ordered box above replaces the old employee list entirely. */
+    var ne = document.getElementById('ne');
+    if (ne) ne.style.display = 'none';
     document.querySelectorAll('#sb .nav .ni').forEach(function (el) {
       if (el.hasAttribute('data-more') || el.closest('#v3-morebox')) return;
       var p = el.getAttribute('data-p');
       var injectedTeamSchedule = !p && /Team schedule/.test(el.textContent || '');
       var injectedEmail = !p && /Email alerts/.test(el.textContent || '');
-      if ((p && HIDE.indexOf(p) >= 0) || injectedTeamSchedule || injectedEmail) el.style.display = 'none';
+      var managerDupe = p && el.closest('#nm') && HIDE_MANAGER_DUPES.indexOf(p) >= 0;
+      if ((p && HIDE.indexOf(p) >= 0) || injectedTeamSchedule || injectedEmail || managerDupe) el.style.display = 'none';
       else el.style.display = '';
     });
   }
