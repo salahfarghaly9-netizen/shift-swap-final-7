@@ -2,7 +2,7 @@
 window.loadTeamRoster=async()=>{if(!REAL){document.getElementById('team-roster-list').textContent='Real team data is not included in Demo Preview.';return;}try{roster=(await api('/team-roster')).people;const controls=document.getElementById('team-roster-controls');controls.innerHTML=ME.role==='manager'?'<section class="card" style="padding:18px;margin-bottom:18px"><h3>Import prepared team roster</h3><p>Upload the reviewed staging JSON. Existing HR codes are never overwritten. No accounts are created.</p><input type="file" id="team-roster-file" accept=".json"><button class="btn bp" id="team-roster-stage">Preview and import</button></section>':'';if(ME.role==='manager')document.getElementById('team-roster-stage').onclick=stageRoster;paintRoster();}catch(e){toast('error',e.message);}};
 const TRP=n=>String(n).padStart(2,'0');
 const TRIso=d=>d.getUTCFullYear()+'-'+TRP(d.getUTCMonth()+1)+'-'+TRP(d.getUTCDate());
-function trWeekStart(){const n=new Date();const d=new Date(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()));d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d;}
+function trWeekStart(){const n=new Date();const d=new Date(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()));d.setUTCDate(d.getUTCDate()-d.getUTCDay());return d;}
 let TR_WEEK=null;
 function trWeek(){return TR_WEEK||trWeekStart();}
 function trDays(){const w=trWeek();return Array.from({length:7},(_,i)=>{const d=new Date(w.getTime());d.setUTCDate(d.getUTCDate()+i);return TRIso(d);});}
