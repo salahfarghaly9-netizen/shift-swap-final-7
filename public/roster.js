@@ -50,7 +50,7 @@ async function showScheduledOvertime(pageId) {
     card = document.createElement('section');
     card.className = 'card scheduled-overtime';
     card.style.cssText = 'padding:14px 16px;margin:0 0 12px;border-left:4px solid #0f766e;';
-    card.innerHTML = '<h3 style="font-size:16px;margin:0 0 5px">My weekly overtime</h3><strong data-ot-value style="display:block;font-size:20px;color:#0f766e;margin-bottom:4px"></strong><small data-ot-week></small><p style="font-size:12px;margin:5px 0 0">Scheduled estimate above 43 h. Work shifts only, not payroll.</p>';
+    card.innerHTML = '<h3 style="font-size:16px;margin:0 0 5px">My weekly overtime</h3><strong data-ot-value style="display:block;font-size:20px;color:#0f766e;margin-bottom:4px"></strong><small data-ot-week></small><p data-ot-note style="font-size:12px;margin:4px 0 0;color:#66756F;display:none">No shifts scheduled this week.</p><p style="font-size:12px;margin:5px 0 0">Scheduled estimate above 43 h. Work shifts only, not payroll.</p>';
     const heading = page.querySelector('.ph');
     /* At the bottom of the dashboard, under the shift cards, not under the greeting. */
     page.appendChild(card);
@@ -65,8 +65,12 @@ async function showScheduledOvertime(pageId) {
     if (load !== overtimeLoad) return;
     const shifts = result.shifts || [];
     const m = scheduledOvertimeMinutes(shifts);
-    val.textContent = shifts.length ? Math.floor(m/60) + ' h' + (m%60 ? ' '+m%60+' min' : '') : 'No shifts scheduled';
+    /* The number is always shown, even when it is zero. The sentence is a
+       note for a week with no shifts at all, never a replacement for it. */
+    val.textContent = Math.floor(m/60) + ' h' + (m%60 ? ' '+m%60+' min' : '');
     range.textContent = overtimeWeekLabel(result.weekStart,result.weekEnd);
+    const note = card.querySelector('[data-ot-note]');
+    if (note) note.style.display = shifts.length ? 'none' : '';
   } catch (_) { if (load === overtimeLoad) val.textContent = 'Estimate unavailable'; }
 }
 {
