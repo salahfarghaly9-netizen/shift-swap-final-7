@@ -36,7 +36,7 @@ function paintRoster(){
     const cells=days.map(date=>{
       const items=inWeek.filter(e=>e.date===date);
       const office=items.some(e=>e.workMode==='Office'&&!['AnnualLeave','SickLeave','Training','Off'].includes(e.type));
-      const body=items.length?items.map(e=>'<p>'+esc(['AnnualLeave','SickLeave','Training','Off'].includes(e.type)?({AnnualLeave:'Annual leave',SickLeave:'Sick leave',Training:'Training',Off:'OFF'}[e.type]):e.startTime+' - '+e.endTime)+'<br><small>'+(['AnnualLeave','SickLeave','Training','Off'].includes(e.type)?'Not swappable':esc(e.workMode))+'</small></p>').join(''):'<p><small>\u2014</small></p>';
+      const body=items.length?items.map(e=>'<p>'+esc(['AnnualLeave','SickLeave','Training','Off'].includes(e.type)?({AnnualLeave:'Annual leave',SickLeave:'Sick leave',Training:'Training',Off:'OFF'}[e.type]):e.startTime+' - '+e.endTime)+'<br><small>'+(['AnnualLeave','SickLeave','Training','Off'].includes(e.type)?'Not swappable':esc(e.workMode))+'</small></p>').join(''):'<p>OFF<br><small>Not swappable</small></p>';
       return '<div class="trday'+(office?' trday-office':'')+'"><strong>'+esc(trFmt(date))+'</strong>'+body+'</div>';
     }).join('');
     return '<section class="card" style="padding:18px;margin:0 0 14px"><h3>'+esc(p.name)+'</h3>'
