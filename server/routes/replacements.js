@@ -7,7 +7,7 @@ const User = require('../models/User');
 const Swap = require('../models/SwapRequest');
 const Audit = require('../models/ScheduleAudit');
 const { protect } = require('../middleware/auth');
-const { notify, push, cairoStart } = require('../services/notificationService');
+const { notify, cairoStart } = require('../services/notificationService');
 const { dayLabel } = require('../services/scheduleChanges');
 
 const router = express.Router();
@@ -87,8 +87,8 @@ router.post('/:shiftId/ask', async (req, res, next) => {
     shift.status = 'NeedsCoverage';
     await shift.save();
     const line = 'You were asked directly to cover ' + dayLabel(day) + ' ' + shift.startTime + '-' + shift.endTime + '.';
+    /* notify() already delivers the device push, so calling push() here sent it twice. */
     await notify(person._id, 'swap_offer', 'Can you cover this shift?', line, swap._id);
-    push(person._id, 'Can you cover this shift?', line);
     await Audit.create({ actor: req.user._id, action: 'replacement_asked', resource: String(shift._id), after: { asked: String(person._id), swap: String(swap._id) } });
     res.json({ success: true, asked: person.name, swap: String(swap._id) });
   } catch (e) { next(e); }
