@@ -460,6 +460,32 @@ async function expireOffers(now = new Date()) {
   return closed;
 }
 
+const REMIND_TITLE = 'Your swap offer lapses tomorrow';
+const REMIND_TEXT = 'The shift you offered starts tomorrow. If nobody completes the exchange by then, the offer closes on its own and the hours stay yours.';
+
+/* P4: one reminder the day before the offered shift starts. */
+async function remindExpiring(now = new Date()) {
+  const t = +now;
+  const from = t + 23 * 3600000, to = t + 25 * 3600000;
+  const soon = await Offer.find({ status: { $in: ['Open', 'Matched'] }, start: { $gte: from, $lte: to }, reminderSentAt: null }).limit(200);
+  let sent = 0;
+  for (const o of soon) {
+    await alert(o.owner, 'market_expiring', REMIND_TITLE, REMIND_TEXT, 'remind:' + o._id);
+    if (o.partner) {
+      const p = await Offer.findById(o.partner);
+      if (p && ['Open', 'Matched'].includes(p.status) && !p.reminderSentAt) {
+        p.reminderSentAt = new Date();
+        await p.save();
+        await alert(p.owner, 'market_expiring', REMIND_TITLE, REMIND_TEXT, 'remind:' + p._id);
+      }
+    }
+    o.reminderSentAt = new Date();
+    await o.save();
+    sent++;
+  }
+  return sent;
+}
+
 async function escalateUrgent(now = new Date()) {
   const horizon = +now + ESCALATE_HOURS * 3600000;
   const open = await Swap.find({ status: { $in: ['Open', 'Proposed'] }, urgency: 'Urgent' })
@@ -485,8 +511,8 @@ async function escalateUrgent(now = new Date()) {
 }
 
 async function tick() {
-  const [closed, escalated] = await Promise.all([expireOffers(), escalateUrgent()]);
-  return { closed, escalated };
+  const [closed, escalated, reminded] = await Promise.all([expireOffers(), escalateUrgent(), remindExpiring()]);
+  return { closed, escalated, reminded };
 }
 
 function startLifecycle() {
@@ -499,6 +525,7 @@ function startLifecycle() {
 module.exports = router;
 module.exports.expireOffers = expireOffers;
 module.exports.escalateUrgent = escalateUrgent;
+module.exports.remindExpiring = remindExpiring;
 module.exports.tick = tick;
 module.exports.startLifecycle = startLifecycle;
 module.exports.ESCALATE_HOURS = ESCALATE_HOURS;
