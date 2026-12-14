@@ -78,6 +78,14 @@ async function unlinkedRosterPeople() {
   const all = await RosterPerson.find().lean();
   return all.filter(p => !p.linkedUser);
 }
+/* HR codes are what tell two people with the same name apart, so every export
+   and the per-person report carries one. */
+async function hrCodeByUser() {
+  const map = new Map();
+  const people = await RosterPerson.find({ linkedUser: { $ne: null } }).select('hrCode linkedUser').lean();
+  for (const p of people) map.set(String(p.linkedUser), p.hrCode || '');
+  return map;
+}
 function entryInRange(e, fromISO, toISO) {
   return !!e && typeof e.date === 'string' && e.date >= fromISO && e.date < toISO;
 }
@@ -134,6 +142,7 @@ router.get('/export/week', async (req, res) => {
     const ws = wb.addWorksheet('Week ' + start.toISOString().slice(0, 10));
     ws.columns = [
       { header: 'Employee', key: 'name', width: 28 },
+      { header: 'HR code', key: 'hrCode', width: 10 },
       { header: 'Department', key: 'department', width: 24 },
       { header: 'Date', key: 'date', width: 12 },
       { header: 'Day', key: 'day', width: 11 },
@@ -145,9 +154,11 @@ router.get('/export/week', async (req, res) => {
       { header: 'Status', key: 'status', width: 14 }
     ];
     ws.getRow(1).font = { bold: true };
+    const hrWeek = await hrCodeByUser();
     for (const s of shifts) {
       ws.addRow({
         name: (s.user && s.user.name) || '—',
+        hrCode: hrWeek.get(String(s.user && s.user._id)) || '',
         department: s.department,
         date: new Date(s.date).toISOString().slice(0, 10),
         day: dayName(s.date),
@@ -178,6 +189,7 @@ router.get('/export/week', async (req, res) => {
         rosterHours += h;
         ws.addRow({
           name: p.name,
+          hrCode: p.hrCode || '',
           department: p.department || '—',
           date: e.date,
           day: dayName(e.date),
@@ -205,8 +217,10 @@ router.get('/export/data', managerOnly, async (req, res) => {
 
     const shifts = await Shift.find({}).populate('user', 'name department').sort({ date: -1, startTime: 1 });
     const ws = wb.addWorksheet('Shifts');
+    const hrData = await hrCodeByUser();
     ws.columns = [
       { header: 'Employee', key: 'name', width: 28 },
+      { header: 'HR code', key: 'hrCode', width: 10 },
       { header: 'Department', key: 'department', width: 24 },
       { header: 'Date', key: 'date', width: 12 },
       { header: 'Day', key: 'day', width: 11 },
@@ -220,7 +234,7 @@ router.get('/export/data', managerOnly, async (req, res) => {
     ws.getRow(1).font = { bold: true };
     for (const s of shifts) {
       ws.addRow({
-        name: (s.user && s.user.name) || '—', department: s.department,
+        name: (s.user && s.user.name) || '—', hrCode: hrData.get(String(s.user && s.user._id)) || '', department: s.department,
         date: new Date(s.date).toISOString().slice(0, 10), day: dayName(s.date),
         start: s.startTime, end: s.endTime, hours: hoursOf(s), type: leaveLabelOf(s),
         mode: s.workMode || 'Unspecified', status: s.status
@@ -307,6 +321,7 @@ router.get('/report/summary', managerOnly, async (req, res) => {
     const to = new Date(Date.UTC(year + 1, 0, 1));
     const ent = (await Setting.findOne({ key: 'leaveEntitlement' }))?.value?.days ?? 21;
     const users = await User.find({ isActive: true, $or: [{ role: 'manager' }, { membership: 'approved' }] }).sort({ name: 1 });
+    const hrSum = await hrCodeByUser();
     const shifts = await Shift.find({ date: { $gte: from, $lt: to } });
     const balances = await Balance.find({});
     const rows = users.map(u => {
@@ -321,6 +336,7 @@ router.get('/report/summary', managerOnly, async (req, res) => {
       return {
         id: String(u._id),
         name: u.name,
+        hrCode: hrSum.get(String(u._id)) || '',
         department: u.department,
         shifts: worked.length,
         hours: round1(worked.reduce((n, s) => n + hoursOf(s), 0)),
@@ -349,6 +365,7 @@ router.get('/report/summary', managerOnly, async (req, res) => {
       rows.push({
         id: 'roster:' + String(p._id),
         name: p.name,
+        hrCode: p.hrCode || '',
         department: p.department || '',
         shifts: worked.length,
         hours: round1(worked.reduce((n, e) => n + hoursOf(e), 0)),
