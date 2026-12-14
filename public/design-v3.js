@@ -659,7 +659,6 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   ];
   var INMORE = [
     ['brk', 'Break Timer', '', ''],
-    ['planner', 'Weekly Planner', '', ''],
     ['history', 'My History', '', '']
   ];
   var SECOND = [
