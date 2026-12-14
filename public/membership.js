@@ -56,3 +56,26 @@ window.deleteUser=async function(id,name){
 if(REAL&&ME)realReload();
 
 {const script=document.createElement('script');script.src='/team-roster.js';document.body.appendChild(script);}
+
+/* --- My Swap History empty state (14 Dec) ---
+   #hl is a timeline container that stays empty when the person has no swaps,
+   which left a blank card on My History. Fill it with a short message instead. */
+(function(){
+  var EMPTY = '<div style="text-align:center;color:#66756f;font-size:14px;line-height:1.6;padding:22px 8px">'
+    + '<div style="font-size:22px;margin-bottom:6px">&#8646;</div>'
+    + '<b style="color:#1f2a26;display:block;margin-bottom:4px">No swaps yet</b>'
+    + 'When you offer a shift, or someone offers you one, it shows up here.'
+    + '</div>';
+  function fill(){
+    var hl = document.getElementById('hl');
+    if(!hl) return;
+    var hasItems = hl.children.length > 0 || !!hl.textContent.trim();
+    var marked = hl.getAttribute('data-empty') === '1';
+    if(!hasItems && !marked){ hl.innerHTML = EMPTY; hl.setAttribute('data-empty','1'); }
+    else if(hasItems && marked){ hl.removeAttribute('data-empty'); }
+  }
+  var queued = false;
+  function schedule(){ if(queued) return; queued = true; requestAnimationFrame(function(){ queued = false; fill(); }); }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill); else fill();
+  new MutationObserver(schedule).observe(document.body, {childList:true, subtree:true});
+})();
