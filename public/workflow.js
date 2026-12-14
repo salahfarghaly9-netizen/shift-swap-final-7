@@ -10,7 +10,29 @@ const oldRender=renderWeek;renderWeek=function(){oldRender();setupNav();checklis
 const oldForm=marketForm;marketForm=async function(){await oldForm();const root=document.getElementById('market-form');if(!root?.querySelector('#market-want-start'))return;for(const id of ['market-want-start','market-want-end'])document.getElementById(id).closest('label').style.display='none';const options=document.createElement('div');options.id='wf-return-options';options.innerHTML='<h4 style="display:flex;align-items:center;gap:8px">Want back '
 +'<button type="button" class="btn" aria-label="How return options work" onclick="const h=this.parentNode.nextElementSibling;h.hidden=!h.hidden" style="width:26px;height:26px;padding:0;border-radius:50%;font-weight:700">?</button></h4>'
 +'<div hidden style="font-size:12px;line-height:1.5;margin:6px 0">Any ONE of these options can match. You receive the same number of hours.</div>';root.querySelector('#market-want-start').closest('label').before(options);window.addReturnOption=()=>{if(options.querySelectorAll('.wf-option').length>=7)return toast('info','Up to 7 alternatives per offer.');const row=document.createElement('div');row.className='wf-option';row.innerHTML='<strong>Option</strong><label>I can work from<input class="fi wf-from" type="datetime-local" step="3600"></label><label>Until<input class="fi wf-until" type="datetime-local" step="3600"></label><button class="btn" type="button">Remove option</button>';row.querySelector('button').onclick=()=>{if(options.querySelectorAll('.wf-option').length>1)row.remove();else toast('info','Keep at least one return option.');};options.appendChild(row);};addReturnOption();const add=document.createElement('button');add.className='btn';add.type='button';add.textContent='+ Add another day / time';add.onclick=addReturnOption;options.after(add);root.scrollIntoView({behavior:'smooth',block:'start'});};
-postMarket=async function(){try{const returnOptions=[...document.querySelectorAll('.wf-option')].map(el=>({start:el.querySelector('.wf-from').value,end:el.querySelector('.wf-until').value}));if(!returnOptions.length||returnOptions.some(w=>!w.start||!w.end))return toast('error','Fill both times for every option, or remove the empty option.');const body={autoConsent:window.MARKET_AUTO_CONSENT===true,shiftId:document.getElementById('market-shift').value,start:document.getElementById('market-start').value,end:document.getElementById('market-end').value,returnOptions};const offHour=[body.start,body.end,...returnOptions.flatMap(w=>[w.start,w.end])].filter(v=>!/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(v||''));if(offHour.length)return toast('error','Times must be on the hour. Pick a whole hour, no minutes.');const duration=(Date.parse(body.end)-Date.parse(body.start))/3600000;if(!(duration>0))return toast('error','Choose valid offered hours.');if(!confirm('Publish '+duration+' hours with '+returnOptions.length+' alternative return option(s)? A match uses ONE option, never all.'))return;const r=await api('/market',{method:'POST',body:JSON.stringify(body)});document.getElementById('market-form').innerHTML='';tab=r&&r.matched?'waiting':'mine';await realReload();await loadMarket();toast('success',r&&r.matched?'Match found! Open it here and confirm the exchange.':'Offer posted. Waiting for a matching offer.');}catch(e){toast('error',e.message);}};
+function fieldError(el,msg){try{if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'center'});}catch(_){}toast('error',msg);}
+postMarket=async function(){try{
+ const rows=[...document.querySelectorAll('.wf-option')];
+ if(!rows.length)return toast('error','Add one return option: the day and hours you can work back.');
+ const now=Date.now(),WEEK=7*86400000,returnOptions=[];
+ for(let i=0;i<rows.length;i++){
+  const n='Return option '+(i+1)+': ',fromEl=rows[i].querySelector('.wf-from'),untilEl=rows[i].querySelector('.wf-until');
+  if(!fromEl.value)return fieldError(fromEl,n+'fill "I can work from".');
+  if(!untilEl.value)return fieldError(untilEl,n+'fill "Until".');
+  const a=Date.parse(fromEl.value),b=Date.parse(untilEl.value);
+  if(!(b>a))return fieldError(untilEl,n+'"Until" must be after "I can work from".');
+  if(a<=now)return fieldError(fromEl,n+'"I can work from" has already passed. Pick a future time.');
+  if(a>now+WEEK)return fieldError(fromEl,n+'"I can work from" must be within the next 7 days.');
+  if(b>now+WEEK)return fieldError(untilEl,n+'"Until" must be within the next 7 days.');
+  returnOptions.push({start:fromEl.value,end:untilEl.value});
+ }
+ const body={autoConsent:window.MARKET_AUTO_CONSENT===true,shiftId:document.getElementById('market-shift').value,start:document.getElementById('market-start').value,end:document.getElementById('market-end').value,returnOptions};
+ const offHour=[body.start,body.end,...returnOptions.flatMap(w=>[w.start,w.end])].filter(v=>!/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(v||''));
+ if(offHour.length)return fieldError(document.getElementById('market-start'),'Times must be on the hour. Pick a whole hour, no minutes.');
+ const duration=(Date.parse(body.end)-Date.parse(body.start))/3600000;
+ if(!(duration>0))return fieldError(document.getElementById('market-end'),'The offered hours: "To" must be after "From".');
+ if(!confirm('Publish '+duration+' hours with '+returnOptions.length+' alternative return option(s)? A match uses ONE option, never all.'))return;
+ const r=await api('/market',{method:'POST',body:JSON.stringify(body)});document.getElementById('market-form').innerHTML='';tab=r&&r.matched?'waiting':'mine';await realReload();await loadMarket();toast('success',r&&r.matched?'Match found! Open it here and confirm the exchange.':'Offer posted. Waiting for a matching offer.');}catch(e){toast('error',e.message);}};
 const format=n=>new Date(n).toLocaleString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});
 const span=(a,b)=>esc(format(a))+' to '+esc(format(b));
 function renderCards(){if(!data)return;const offers=data.offers,auto=!!(data.policy&&!data.policy.managerApproval);const mine=o=>String(o.owner?._id)===ME.id;const didConfirm=(o,id)=>(o.confirmations||[]).some(x=>String(x)===String(id));const list=offers.filter(o=>tab==='mine'?mine(o):tab==='waiting'?o.status==='Matched':o.status==='Open'&&!mine(o));const card=o=>{const partner=offers.find(x=>x._id===o.partner),h=(o.end-o.start)/3600000,my=mine(o),conf=didConfirm(o,ME.id),pConf=partner?didConfirm(partner,partner.owner?._id):false;
@@ -41,14 +63,40 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
   function initials(n) { return (n || '?').split(/\s+/).slice(0, 2).map(function (w) { return w[0] || ''; }).join('').toUpperCase(); }
   function first(n) { return (n || '').split(/\s+/)[0] || ''; }
 
-  function coverFor(dateISO) {
-    if (!cache) return null;
-    var free = cache.filter(function (p) {
-      var e = (p.entries || []).filter(function (x) { return x.date === dateISO; });
-      return !e.length || e.every(function (x) { return x.type === 'Off'; });
-    }).filter(function (p) { return !/salah elmaghrabi/i.test(p.name); });
-    free.sort(function (a, b) { return a.name.localeCompare(b.name); });
-    return free[0] || null;
+  /* A window is a pair of datetimes. A roster entry blocks a window when the two overlap,
+     including entries that run past midnight. Off days never block. */
+  function winOf(a, b) {
+    var s = parse(a), e = parse(b);
+    if (!isFinite(s) || !isFinite(e) || e <= s) return null;
+    return { s: s, e: e };
+  }
+  function entryWin(dayISO, startTime, endTime) {
+    if (!dayISO) return null;
+    var s = new Date(dayISO + 'T' + (startTime || '00:00') + ':00');
+    var e = new Date(dayISO + 'T' + (endTime || '00:00') + ':00');
+    if (!isFinite(s.getTime()) || !isFinite(e.getTime())) return null;
+    if (e <= s) e = new Date(e.getTime() + 86400000);
+    return { s: s.getTime(), e: e.getTime() };
+  }
+  function busy(p, w) {
+    if (!w) return false;
+    return (p.entries || []).some(function (x) {
+      if (!x || x.type === 'Off' || !x.startTime || !x.endTime) return false;
+      var ew = entryWin(x.date, x.startTime, x.endTime);
+      return !!ew && ew.s < w.e && w.s < ew.e;
+    });
+  }
+  /* Everyone with no shift clashing with the hours being given away and none clashing
+     with the return being asked for. Recalculated on every change of either window. */
+  function coverList(shiftWin, backWin) {
+    if (!cache) return [];
+    var meName = (typeof ME !== 'undefined' && ME && ME.name) ? String(ME.name).toLowerCase().trim() : '';
+    var meId = (typeof ME !== 'undefined' && ME) ? String(ME.id || ME._id || '') : '';
+    return cache.filter(function (p) {
+      if (meId && p.linkedUser && String(p.linkedUser) === meId) return false;
+      if (meName && String(p.name || '').toLowerCase().trim() === meName) return false;
+      return !busy(p, shiftWin) && !busy(p, backWin);
+    }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   }
 
   function render() {
@@ -73,8 +121,11 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
     var diffLine = diff === 0
       ? '<span style="color:#64748b">Equal hours</span>'
       : (diff > 0 ? '<span style="color:#0f766e">+' + diff + ' h for you</span>' : '<span style="color:#b91c1c">' + diff + ' h against you</span>');
-    var dateISO = (st.value || '').slice(0, 10);
-    var cover = coverFor(dateISO);
+    var shiftWin = winOf(st.value, en.value);
+    var backWin = (wf && wu) ? winOf(wf.value, wu.value) : null;
+    var list = coverList(shiftWin, backWin);
+    var cover = list[0] || null;
+    var freeLine = 'Free ' + day(st.value) + (wf && wf.value ? ' and ' + day(wf.value) + ' ' + span(wf.value, wu ? wu.value : '') : '');
     card.innerHTML =
       '<div style="display:flex;align-items:flex-end;justify-content:space-between">' +
         '<div style="text-align:center;flex:1">' +
@@ -95,10 +146,15 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
         '<div style="width:' + pct + '%;background:#f87171"></div><div style="width:' + (100 - pct) + '%;background:#2dd4bf"></div>' +
       '</div>' +
       '<div style="text-align:center;font-size:13px;font-weight:700">' + diffLine + '</div>' +
-      (cover ? '<div style="margin-top:12px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px">' +
-        '<span style="width:30px;height:30px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">' + initials(cover.name) + '</span>' +
-        '<div style="flex:1"><div style="font-size:13px;font-weight:700">' + cover.name + ' can cover</div>' +
-        '<div style="font-size:11px;color:#64748b">Free ' + day(st.value) + '</div></div></div>' : '') +
+      (list.length ? '<div style="margin-top:12px;display:flex;flex-direction:column;gap:6px">' +
+        list.slice(0, 4).map(function (p) {
+          return '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:9px 12px;display:flex;align-items:center;gap:10px">' +
+            '<span style="width:28px;height:28px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">' + initials(p.name) + '</span>' +
+            '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + p.name + ' can cover</div>' +
+            '<div style="font-size:11px;color:#64748b">' + freeLine + '</div></div></div>';
+        }).join('') +
+        (list.length > 4 ? '<div style="font-size:11px;color:#64748b;text-align:center">+' + (list.length - 4) + ' more free for both</div>' : '') +
+        '</div>' : '<div style="margin-top:12px;font-size:12px;color:#b91c1c">Nobody is free for both the shift and the return you picked.</div>') +
       '<button type="button" id="v3-send" style="width:100%;margin-top:14px;background:#0f766e;color:#fff;border:0;border-radius:14px;padding:15px;font-size:15px;font-weight:700">' +
         (cover ? 'Ask ' + first(cover.name) : 'Send request') + '</button>';
 
