@@ -366,22 +366,21 @@ window.cancelMarket=async function(id){
       if (c.id === 'wf-entry' || c.id === 'market-form' || c.id === 'market-list') return;
       if (c.tagName === 'H3' || c.tagName === 'P' || c.tagName === 'BUTTON') c.style.display = 'none';
     });
+    Array.prototype.forEach.call(h.querySelectorAll('button'), function (b) {
+      if (b.id !== 'wf-entry-btn' && /offer a shift or hours/i.test(b.textContent || '')) b.style.display = 'none';
+    });
     var card = document.getElementById('wf-entry');
     if (!card) {
       card = document.createElement('section');
       card.id = 'wf-entry';
       card.className = 'card preview-card';
-      card.style.marginBottom = '12px';
-      card.innerHTML = '<h3 style="margin:0 0 6px">Offer a shift or hours</h3>' +
-        '<p id="wf-entry-sub" style="margin:0 0 12px;color:#475569">Pick one of your own shifts, choose the hours to give away, and add the time you can work back. Your request goes to the swap board.</p>' +
+      card.style.margin = '0 0 12px';
+      card.innerHTML = '<div style="font-size:17px;font-weight:800;margin:0 0 6px">Offer a shift or hours</div>' +
+        '<div id="wf-entry-sub" style="font-size:13px;color:#475569;line-height:1.5;margin:0 0 12px">Pick one of your own shifts, choose the hours to give away, and add the time you can work back. Your request goes to the swap board.</div>' +
         '<button class="btn bp" id="wf-entry-btn" onclick="window.offerEntry()">Offer a shift or hours</button>';
       h.insertBefore(card, h.firstChild);
     }
     card.style.display = '';
-    var ml = document.getElementById('market-list');
-    if (ml) Array.prototype.forEach.call(ml.querySelectorAll('button'), function (b) {
-      if (/offer a shift or hours/i.test(b.textContent || '')) b.style.display = 'none';
-    });
     upcoming().then(function (list) {
       var sub = document.getElementById('wf-entry-sub'), btn = document.getElementById('wf-entry-btn');
       if (!sub || !btn) return;
