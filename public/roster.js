@@ -19,7 +19,7 @@ function renderWeek(){
  }
  root.innerHTML=cards.join('');
  const hours=MY_SH.reduce((n,s)=>{const a=s.s.split(':').map(Number),b=s.e.split(':').map(Number);if(isLeaveType(s.t))return n;return n+((b[0]*60+b[1]-a[0]*60-a[1]+1440)%1440)/60;},0);
- document.getElementById('actual-shifts').textContent=MY_SH.filter(s=>!isLeaveType(s.t)).length;document.getElementById('actual-hours').textContent=hours.toFixed(1)+'h total';document.getElementById('actual-open').textContent=SWAPS.filter(s=>s.status==='Open'&&s.req.id!==ME.id).length;
+ document.getElementById('actual-shifts').textContent=MY_SH.length;document.getElementById('actual-hours').textContent=hours.toFixed(1)+'h total';document.getElementById('actual-open').textContent=SWAPS.filter(s=>s.status==='Open'&&s.req.id!==ME.id).length;
  const studio=document.getElementById('import-studio');if(studio&&!studio.children.length)buildImportStudio();
 }
 /* Personal, scheduled estimate only. Never changes the swap-hours rule. */
@@ -50,10 +50,9 @@ async function showScheduledOvertime(pageId) {
     card = document.createElement('section');
     card.className = 'card scheduled-overtime';
     card.style.cssText = 'padding:14px 16px;margin:0 0 12px;border-left:4px solid #0f766e;';
-    card.innerHTML = '<h3 style="font-size:16px;margin:0 0 5px">My weekly overtime</h3><strong data-ot-value style="display:block;font-size:20px;color:#0f766e;margin-bottom:4px"></strong><small data-ot-week></small><p data-ot-note style="font-size:12px;margin:4px 0 0;color:#66756F;display:none">No shifts scheduled this week.</p><p style="font-size:12px;margin:5px 0 0">Scheduled estimate above 43 h. Work shifts only, not payroll.</p>';
+    card.innerHTML = '<h3 style="font-size:16px;margin:0 0 5px">My weekly overtime</h3><strong data-ot-value style="display:block;font-size:20px;color:#0f766e;margin-bottom:4px"></strong><small data-ot-week></small><p style="font-size:12px;margin:5px 0 0">Scheduled estimate above 43 h. Work shifts only, not payroll.</p>';
     const heading = page.querySelector('.ph');
-    /* At the bottom of the dashboard, under the shift cards, not under the greeting. */
-    page.appendChild(card);
+    if (heading) heading.after(card); else page.prepend(card);
   }
   const load = ++overtimeLoad;
   const val = card.querySelector('[data-ot-value]'), range = card.querySelector('[data-ot-week]');
@@ -65,12 +64,8 @@ async function showScheduledOvertime(pageId) {
     if (load !== overtimeLoad) return;
     const shifts = result.shifts || [];
     const m = scheduledOvertimeMinutes(shifts);
-    /* The number is always shown, even when it is zero. The sentence is a
-       note for a week with no shifts at all, never a replacement for it. */
-    val.textContent = Math.floor(m/60) + ' h' + (m%60 ? ' '+m%60+' min' : '');
+    val.textContent = shifts.length ? Math.floor(m/60) + ' h' + (m%60 ? ' '+m%60+' min' : '') : 'No shifts scheduled';
     range.textContent = overtimeWeekLabel(result.weekStart,result.weekEnd);
-    const note = card.querySelector('[data-ot-note]');
-    if (note) note.style.display = shifts.length ? 'none' : '';
   } catch (_) { if (load === overtimeLoad) val.textContent = 'Estimate unavailable'; }
 }
 {
@@ -186,7 +181,7 @@ async function loadMarket(){try{const d=await api('/market?history=true');window
 return `<article class="batch-row"><div><h4>${esc(o.owner?.name)} \u00b7 ${esc(o.department)}</h4><p>offers: ${marketDate(o.start)} \u2192 ${marketDate(o.end)} (${(o.end-o.start)/3600000} hour)</p><p>Acceptable return window: ${marketDate(o.wantStart)} \u2192 ${marketDate(o.wantEnd)}</p><p>${status} \u00b7 ${esc(o.shift?.workMode||'')}</p>${mgr}${actions}</div></article>`;};
 const active=d.offers.filter(o=>['Open','Matched'].includes(o.status));document.getElementById('market-list').innerHTML=active.filter(o=>ME.role!=='manager'||o.status!=='Matched'||String(o._id)<String(o.partner)).map(card).join('')||'<p>No open offers.</p>';const old=d.offers.filter(o=>mine(o)&&['Withdrawn','Rejected'].includes(o.status)).slice(0,5);if(old.length)document.getElementById('market-list').innerHTML+='<h4>Your earlier offers</h4>'+old.map(card).join('');if(ME.role==='manager'){document.getElementById('market-manager-list').innerHTML=d.offers.filter(o=>o.status==='Matched'&&String(o._id)<String(o.partner)).map(card).join('')||'<p>No matches to review.</p>';document.getElementById('market-policy').innerHTML=`<details class="swap-details"><summary>Matching settings</summary><h4>Matching policy</h4><p>Current: ${d.policy.managerApproval?'Manager approval required':'Both sides confirm, then automatic transfer'} \u00b7 Rest: ${d.policy.minRestHours===null?'Warning only':d.policy.minRestHours+' hours'}</p><label><input type="checkbox" id="market-manager-approval" ${d.policy.managerApproval?'checked':''}> Manager review before transfer</label><label>Minimum rest in hours. Leave blank for warnings only<input type="number" min="0" max="48" step="0.5" id="market-rest" class="fi" value="${d.policy.minRestHours??''}"></label><button class="btn" onclick="saveMarketPolicy()">Save manager policy</button><small>When manager review is off, matching offers notify both people and complete once each side confirms, with rest warnings attached if no limit is set. Existing pending offers are not approved retroactively.</small></details>`;loadWeekly();}}catch(e){toast('error',e.message);}}
 async function loadWeekly(){if(typeof ME==='undefined'||ME.role!=='manager'||!REAL)return;const el=document.getElementById('market-weekly');if(!el)return;try{const w=await api('/market/summary/weekly');el.innerHTML=`<p>This week from ${esc(w.weekStart)}: ${w.marketExchanges} market exchanges (${w.marketHours} hours) \u00b7 ${w.swapsApproved} whole-shift swaps approved \u00b7 ${w.awaitingConfirmation} matches waiting for both sides to confirm.</p>`;}catch(e){}}
-async function confirmMarket(id){const dd=window.MARKET_DATA||{};const oo=(dd.offers||[]).find(x=>String(x._id)===String(id));const pp=oo?(dd.offers||[]).find(x=>String(x._id)===String(oo.partner)):null;const outH=oo?(oo.end-oo.start)/3600000:0,inH=pp?(pp.end-pp.start)/3600000:0,gap=Math.round((inH-outH)*10)/10;const line=gap===0?('Equal hours: you give '+outH+' h and receive '+inH+' h.'):('You give '+outH+' h and receive '+inH+' h, so this is '+(gap>0?'+'+gap:gap)+' h '+(gap>0?'for you':'against you')+'.');if(!confirm(line+' Confirm this exchange? It completes once the other side confirms too.'))return;try{const r=await api('/market/'+id+'/confirm',{method:'POST',body:JSON.stringify({ackHours:true})});await realReload();await loadMarket();toast('success',r&&r.complete?'Exchange completed - both schedules updated':'Confirmed. Waiting for the other side to confirm.');}catch(e){toast('error',e.message);}}
+async function confirmMarket(id){if(!confirm('Confirm this exchange suits you? It completes once the other side confirms too.'))return;try{const r=await api('/market/'+id+'/confirm',{method:'POST'});await realReload();await loadMarket();toast('success',r&&r.complete?'Exchange completed - both schedules updated':'Confirmed. Waiting for the other side to confirm.');}catch(e){toast('error',e.message);}}
 async function declineMarket(id){if(!confirm('Decline this match? Both offers go back to open matching.'))return;try{await api('/market/'+id+'/decline',{method:'POST'});await loadMarket();toast('success','Match declined. Both offers are open again.');}catch(e){toast('error',e.message);}}
 async function repostMarket(id){const o=(window.MARKET_DATA?.offers||[]).find(x=>String(x._id)===String(id));if(!o)return;go('swaps');await marketForm();const sv=document.getElementById('market-start')?.value;if(!sv)return;const st=Date.parse(sv),dur=o.end-o.start,wdur=o.wantEnd-o.wantStart;document.getElementById('market-end').value=new Date(st+dur).toISOString().slice(0,16);const ws=st+7*86400000,from=new Date(ws).toISOString().slice(0,16),until=new Date(ws+wdur).toISOString().slice(0,16);document.getElementById('market-want-start').value=from;document.getElementById('market-want-end').value=until;const row=document.querySelector('#wf-return-options .wf-option');if(row){row.querySelector('.wf-from').value=from;row.querySelector('.wf-until').value=until;}document.getElementById('market-portion').value='partial';marketDuration();document.getElementById('market-form')?.scrollIntoView({behavior:'smooth',block:'start'});toast('success','Prefilled from your earlier offer - adjust anything and publish.');}
 function marketSuggest(){const el=document.getElementById('market-suggest');if(!el)return;const st=Date.parse(document.getElementById('market-start')?.value),en=Date.parse(document.getElementById('market-end')?.value),ws=Date.parse(document.getElementById('market-want-start')?.value),we=Date.parse(document.getElementById('market-want-end')?.value);if(!st||!en||!ws||!we||en<=st||we<=ws){el.textContent='';return;}const dur=en-st;const fits=(window.MARKET_OPEN||[]).filter(o=>o.end-o.start===dur&&o.start>=ws&&o.end<=we&&st>=o.wantStart&&en<=o.wantEnd);el.textContent=fits.length?fits.length+' colleague(s) match this window right now: '+fits.slice(0,3).map(o=>o.owner?.name).filter(Boolean).join(', ')+(fits.length>3?'\u2026':'')+' - publish, then both sides confirm to complete.':'No open offers match this exact window yet - the team is notified when you publish.';}
@@ -270,3 +265,44 @@ window.cancelMarket=async function(id){
 };
 
 {const link=document.createElement('link');link.rel='stylesheet';link.href='/design-v3.css?v=3';document.head.appendChild(link);const s3=document.createElement('script');s3.src='/design-v3.js?v=3';document.body.appendChild(s3);}
+
+/* The person who asked can cancel their own open request. One button, one call,
+   nothing else: no cancellation flow for a request somebody already offered on. */
+(function () {
+  if (typeof rSwList !== 'function') return;
+  const before = rSwList;
+  window.cancelSwapRequest = async function (id) {
+    if (!confirm('Cancel this request? It leaves the board and your shift goes back to how it was.')) return;
+    try {
+      await api('/swaps/' + id + '/withdraw', { method: 'POST' });
+      toast('success', 'Request cancelled');
+      await realReload();
+    } catch (e) { toast('error', e.message); }
+  };
+  rSwList = function () {
+    before();
+    try {
+      if (!REAL || !ME) return;
+      const list = document.getElementById('sw-list');
+      if (!list) return;
+      const open = SWAPS.filter(s => s.status === 'Open' && (SWF === 'all' || s.urg === SWF));
+      list.querySelectorAll('.ri').forEach(function (row, i) {
+        const sw = open[i];
+        if (!sw) return;
+        if (String(sw.req && sw.req.id) !== String(ME.id)) return;
+        if (['Open', 'Proposed', 'Accepted'].indexOf(sw.status) < 0) return;
+        if (sw.acc) return;
+        if (row.querySelector('[data-cancel-swap]')) return;
+        const b = document.createElement('button');
+        b.className = 'btn';
+        b.setAttribute('data-cancel-swap', sw.id);
+        b.textContent = 'Cancel request';
+        b.onclick = function () { window.cancelSwapRequest(sw.id); };
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'margin-top:10px;display:flex;gap:8px';
+        wrap.appendChild(b);
+        (row.querySelector('.rii') || row).appendChild(wrap);
+      });
+    } catch (e) {}
+  };
+})();
