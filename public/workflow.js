@@ -154,11 +154,13 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
             '<div style="font-size:11px;color:#64748b">' + freeLine + '</div></div></div>';
         }).join('') +
         (list.length > 4 ? '<div style="font-size:11px;color:#64748b;text-align:center">+' + (list.length - 4) + ' more free for both</div>' : '') +
-        '</div>' : '<div style="margin-top:12px;font-size:12px;color:#b91c1c">Nobody is free for both the shift and the return you picked.</div>') +
+        '</div>' : (rosterFailed ? '<div style="margin-top:12px;font-size:12px;color:#b91c1c">The team list could not be loaded, so we cannot say who is free.</div><button type="button" id="v3-retry" style="width:100%;margin-top:8px;background:#fff;border:1px solid #0f766e;color:#0f766e;border-radius:14px;padding:12px;font-size:14px;font-weight:700">Try again</button>' : '<div style="margin-top:12px;font-size:12px;color:#b91c1c">Nobody is free for both the shift and the return you picked.</div>')) +
       '<button type="button" id="v3-send" style="width:100%;margin-top:14px;background:#0f766e;color:#fff;border:0;border-radius:14px;padding:15px;font-size:15px;font-weight:700">' +
         (cover ? 'Ask ' + first(cover.name) : 'Send request') + '</button>';
 
     card.querySelector('#v3-send').onclick = function () { if (typeof postMarket === 'function') postMarket(); };
+    var retryBtn = card.querySelector('#v3-retry');
+    if (retryBtn) retryBtn.onclick = function () { retryBtn.disabled = true; retryBtn.textContent = 'Loading…'; loadRoster(true).then(function () { render(); }); };
     /* the old text-only lines are not part of this screen */
     ['v2-eq', 'market-duration', 'market-current-hours'].forEach(function (id) {
       var el = document.getElementById(id); if (el) el.style.display = 'none';
@@ -168,9 +170,12 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
     });
   }
 
-  function loadRoster() {
-    if (cache) return Promise.resolve(cache);
-    return api('/team-roster').then(function (d) { cache = d.people || []; return cache; }).catch(function () { cache = []; return cache; });
+  var rosterFailed = false;
+  function loadRoster(force) {
+    if (cache && !force) return Promise.resolve(cache);
+    rosterFailed = false;
+    return api('/team-roster').then(function (d) { cache = d.people || []; return cache; })
+      .catch(function () { cache = null; rosterFailed = true; return null; });
   }
 
   function hook() {
@@ -187,4 +192,22 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
   var t = setInterval(function () {
     tries++; hook(); if (tries > 40) clearInterval(t);
   }, 500);
+})();
+
+/* 14 Dec: Switch User left stale session keys behind, so the next sign-in hit "Not authorised"
+   until a reload. Clear every session key on the way out. */
+(function () {
+  function hardSwitch() {
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('zz_') === 0) localStorage.removeItem(k); }); } catch (e) {}
+    try { sessionStorage.clear(); } catch (e) {}
+    location.reload();
+  }
+  function install() {
+    if (typeof window.logout === 'function' && !window.logout.__hardSwitch) {
+      window.logout = function () { hardSwitch(); };
+      window.logout.__hardSwitch = true;
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install); else install();
+  setTimeout(install, 700); setTimeout(install, 2200);
 })();
