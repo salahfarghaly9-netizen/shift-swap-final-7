@@ -378,6 +378,10 @@ window.cancelMarket=async function(id){
       h.insertBefore(card, h.firstChild);
     }
     card.style.display = '';
+    var ml = document.getElementById('market-list');
+    if (ml) Array.prototype.forEach.call(ml.querySelectorAll('button'), function (b) {
+      if (/offer a shift or hours/i.test(b.textContent || '')) b.style.display = 'none';
+    });
     upcoming().then(function (list) {
       var sub = document.getElementById('wf-entry-sub'), btn = document.getElementById('wf-entry-btn');
       if (!sub || !btn) return;
