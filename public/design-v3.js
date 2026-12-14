@@ -389,7 +389,6 @@ function bdCard(x, big){
     (big ? '<span style="font-size:18px">\uD83C\uDF82</span>' : '<span style="font-size:12px;color:#7C8F8A">' + x.day + ' ' + BD_MONTHS[x.month-1].slice(0,3) + '</span>') + '</div>';
 }
 async function renderBirthdays(){
-  try { window.getBdayPageV3 = renderBirthdays; } catch (e) {}
   const page = document.getElementById('pg-bday'); if (!page) return;
   const real = !((document.getElementById('dpDemo') || {}).style || {}).display || document.getElementById('dpDemo').style.display === 'none';
   if (!real) {
@@ -398,7 +397,6 @@ async function renderBirthdays(){
       '<div style="font-size:13px;color:#4A5F5A">You are in the demo preview, so nobody has a saved birthday here. Sign in with a real account to add yours and to see the team\'s.</div></div>';
     return;
   }
-  page.innerHTML = '<div class="v3-week-head"><div><h1>Birthdays</h1><div class="v3-sub" lang="ar" dir="rtl">\u0623\u0639\u064a\u0627\u062f \u0627\u0644\u0645\u064a\u0644\u0627\u062f</div></div></div><div class="card" style="padding:16px;font-size:13px;color:#7C8F8A">Loading…</div>';
   const mine = await bdLoadMine(); const team = await bdLoadTeam(true);
   const now = new Date(), m = now.getMonth() + 1, d = now.getDate();
   const today = team.filter(function(x){ return x.month === m && x.day === d; });
@@ -761,10 +759,6 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   /* ── Birthdays page: today, next month, and the register action ───── */
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function renderBirthdays() {
-    /* 14 Dec: this older layout painted "Loading…" and was then replaced by the v3 page,
-       so Birthdays flashed twice. Keep one renderer: hand over and paint nothing here. */
-    try { if (window.getBdayPageV3) { window.getBdayPageV3(); return; } } catch (e) {}
-    return;
     var page = document.getElementById('pg-bday');
     if (!page) return;
     page.innerHTML = '<div class="ph"><h2>Birthdays</h2><p>Today, next month, and your own.</p></div>' +
