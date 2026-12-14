@@ -325,9 +325,11 @@ window.cancelMarket=async function(id){
   };
 })();
 
-/* Swap tab entry point. An employee can start an offer from this page without
-   having to find My week first, and a person with nothing to offer is told so
-   plainly instead of seeing an empty page. */
+/* Swap tab: the page itself must be visible and its top action usable.
+   The design-v3 Swap view (#v3-swap) carries the "Offer a shift or hours"
+   action, but the older workflow script hides every child of the page except
+   #shift-market, which left the tab blank. This keeps the view and the form
+   host visible, and says plainly when the person has nothing to offer yet. */
 (function () {
   function host() {
     var p = document.getElementById('pg-swaps');
@@ -343,13 +345,6 @@ window.cancelMarket=async function(id){
     h.style.display = '';
     return h;
   }
-  window.offerEntry = async function () {
-    var h = host();
-    if (!h || typeof marketForm !== 'function') return;
-    await marketForm();
-    var f = document.getElementById('market-form');
-    if (f && f.scrollIntoView) { try { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
-  };
   function upcoming() {
     if (!REAL || !ME) return Promise.resolve([]);
     return api('/shifts?userId=' + ME.id).then(function (d) {
@@ -361,36 +356,26 @@ window.cancelMarket=async function(id){
   }
   function build() {
     var h = host();
+    var v3 = document.getElementById('v3-swap');
+    if (v3) v3.style.display = '';
     if (!h || !REAL || !ME) return;
+    var old = document.getElementById('wf-entry');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
     Array.prototype.forEach.call(h.children, function (c) {
-      if (c.id === 'wf-entry' || c.id === 'market-form' || c.id === 'market-list') return;
+      if (c.id === 'market-form' || c.id === 'market-list') return;
       if (c.tagName === 'H3' || c.tagName === 'P' || c.tagName === 'BUTTON') c.style.display = 'none';
     });
-    Array.prototype.forEach.call(h.querySelectorAll('button'), function (b) {
-      if (b.id !== 'wf-entry-btn' && /offer a shift or hours/i.test(b.textContent || '')) b.style.display = 'none';
-    });
-    var card = document.getElementById('wf-entry');
-    if (!card) {
-      card = document.createElement('section');
-      card.id = 'wf-entry';
-      card.className = 'card preview-card';
-      card.style.margin = '0 0 12px';
-      card.innerHTML = '<div style="font-size:17px;font-weight:800;margin:0 0 6px">Offer a shift or hours</div>' +
-        '<div id="wf-entry-sub" style="font-size:13px;color:#475569;line-height:1.5;margin:0 0 12px">Pick one of your own shifts, choose the hours to give away, and add the time you can work back. Your request goes to the swap board.</div>' +
-        '<button class="btn bp" id="wf-entry-btn" onclick="window.offerEntry()">Offer a shift or hours</button>';
-      h.insertBefore(card, h.firstChild);
-    }
-    card.style.display = '';
     upcoming().then(function (list) {
-      var sub = document.getElementById('wf-entry-sub'), btn = document.getElementById('wf-entry-btn');
-      if (!sub || !btn) return;
-      if (list.length) {
-        sub.textContent = 'Pick one of your own shifts, choose the hours to give away, and add the time you can work back. Your request goes to the swap board.';
-        btn.style.display = '';
-      } else {
-        sub.textContent = 'You have no upcoming shifts to offer yet. Your shifts appear here once this week\u2019s schedule is linked to you.';
-        btn.style.display = 'none';
-      }
+      var btn = document.querySelector('#v3-swap .v3-offer');
+      var note = document.getElementById('wf-noshifts');
+      if (list.length) { if (note && note.parentNode) note.parentNode.removeChild(note); return; }
+      if (note) return;
+      note = document.createElement('div');
+      note.id = 'wf-noshifts';
+      note.style.cssText = 'font-size:13px;color:#b45309;line-height:1.5;margin:8px 0 0';
+      note.textContent = 'You have no upcoming shifts to offer yet. Your shifts appear here once this week\u2019s schedule is linked to you.';
+      if (btn && btn.parentNode) btn.parentNode.appendChild(note);
+      else h.appendChild(note);
     });
   }
   if (typeof go === 'function') {
