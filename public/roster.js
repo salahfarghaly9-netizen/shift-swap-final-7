@@ -313,8 +313,13 @@ window.cancelMarket=async function(id){
         (row.querySelector('.rii') || row).appendChild(wrap);
       });
       if (mineOpen) {
-        const host = list.closest('details');
-        if (host && !host.open) host.open = true;
+        const openIt = function () {
+          const host = list.closest('details') || document.getElementById('wf-legacy');
+          if (host && !host.open) host.open = true;
+        };
+        openIt();
+        setTimeout(openIt, 400);
+        setTimeout(openIt, 1200);
       }
     } catch (e) {}
   };
