@@ -136,7 +136,7 @@ function renderRoster(people){
   const rows = list.map(p => {
     const cells = days.map(d => {
       const es = (p.entries||[]).filter(e => e.date === d);
-      const inner = es.length ? es.map(e => statusChip(e, false)).join('') : '<span class="chip2 off">\u2014</span>';
+      const inner = es.length ? es.map(e => statusChip(e, false)).join('') : '<span class="chip2 off">OFF</span>';
       return '<div class="gc' + (d===today?' today':'') + '">' + inner + '</div>';
     }).join('');
     return '<div class="gn">' + esc(p.name) + '<small>HR ' + esc(p.hrCode || '\u2014') + (p.linkedUser ? '' : ' \u00b7 not linked') + '</small></div>' + cells;
@@ -146,7 +146,7 @@ function renderRoster(people){
   const mday = days.includes(MOBDAY) ? MOBDAY : days[0];
   const mob = list.map(p => {
     const es = (p.entries||[]).filter(e => e.date === mday);
-    return '<div class="mrow"><h5>' + esc(p.name) + '</h5>' + (es.length ? es.map(e => statusChip(e, true)).join('') : '<span class="chip2 off">\u2014</span>') + '</div>';
+    return '<div class="mrow"><h5>' + esc(p.name) + '</h5>' + (es.length ? es.map(e => statusChip(e, true)).join('') : '<span class="chip2 off">OFF</span>') + '</div>';
   }).join('');
 
   const daytabs = '<div class="daytabs">' + days.map(d =>
