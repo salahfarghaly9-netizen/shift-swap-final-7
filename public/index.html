@@ -1214,7 +1214,7 @@ body {
           <div class="ph"><h2>Manager Dashboard</h2><p>Team overview — Nextcare Medical Care</p></div>
           <div class="sts">
             <div class="st sb"><div class="sl">Total Team</div><div class="sv" id="mst-total">12</div><div class="ss">active members</div></div>
-            <div class="st sa" id="tile-pend" role="button" tabindex="0" style="cursor:pointer" onclick="go('team')" onkeypress="if(event.key==='Enter')go('team')" title="Open the team directory and approve the accounts waiting there"><div class="sl">Accounts to approve</div><div class="sv" id="mst-pend">0</div><div class="ss">waiting for you</div></div>
+            <div class="st sa" id="tile-pend" role="button" tabindex="0" style="cursor:pointer" onclick="go('team')" onkeypress="if(event.key==='Enter')go('team')" title="Open the team directory: every account listed there as Pending approval is counted here"><div class="sl">Accounts to approve</div><div class="sv" id="mst-pend">0</div><div class="ss">waiting for you</div></div>
             <div class="st sr"><div class="sl">Urgent Requests</div><div class="sv" id="mst-urg">2</div><div class="ss">open</div></div>
             <div class="st sg"><div class="sl">Approved Total</div><div class="sv" id="mst-appr">34</div><div class="ss">this month</div></div>
           </div>
@@ -1918,7 +1918,9 @@ async function rMgrStats(){
      they are set before the swap stats call: a failed stats request must never leave
      the approval count sitting on a stale zero. */
   set('mst-total',TEAM.filter(u=>u.active!==false).length);
-  set('mst-pend',TEAM.filter(u=>u.membership!=='approved'&&u.role!=='manager'&&u.active!==false).length);
+  /* Count exactly what the team directory lists as Pending approval, deactivated
+     accounts included: the tile opens that list, so the two numbers must agree. */
+  set('mst-pend',TEAM.filter(u=>u.membership!=='approved'&&u.role!=='manager').length);
   try{
     const d=await api('/swaps/stats/summary');const st=d.stats||{};
     set('mst-urg',st.urgent||0);set('mst-appr',st.approved||0);
