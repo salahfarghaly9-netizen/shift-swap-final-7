@@ -153,7 +153,9 @@ function swapCard(o, d){
   /* Unequal hours are allowed, so the difference is spelled out on the card. */
   const diffLine = partner ? '<div style="margin-top:8px;font-size:13px;font-weight:700;color:' + (gap > 0 ? '#0f766e' : gap < 0 ? '#b91c1c' : '#64748b') + '">' + (gap === 0 ? 'Equal hours' : (gap > 0 ? '+' + gap + ' h for you' : gap + ' h against you')) + ' <span style="font-weight:400;color:#64748b">(' + h + ' h out / ' + inH + ' h in)</span></div>' : '';
   const whole = !(o.shift && o.shift.partial);
-  let tag = o.status === 'Open' ? 'Available' : o.status === 'Matched' ? (auto ? (mine ? (conf ? 'You confirmed' : 'Waiting for you') : 'Both sides confirming') : 'Waiting for manager') : o.status;
+  /* P3: one plain line when the closer fit was not free. */
+  const noteLine = (partner && o.matchNote) ? '<div style="margin-top:6px;font-size:12px;line-height:1.45;color:#64748b">' + esc(o.matchNote) + '</div>' : '';
+  let tag = o.status === 'Open' ? 'Available' : o.status === 'Matched' ? (mine ? (conf ? 'You confirmed' : 'Waiting for you') : 'Both sides confirming') : o.status === 'Approved' ? 'Completed - manager told' : o.status;
   const opts = (o.returnOptions && o.returnOptions.length ? o.returnOptions : [{start:o.wantStart,end:o.wantEnd}]);
   const shown = opts.slice(0,2);
   const more = opts.length - shown.length;
@@ -169,7 +171,7 @@ function swapCard(o, d){
     '<div class="v3-sw-date">'+fmtD(o.start)+'</div>' +
     '<div class="v3-sw-main"><span class="v3-sw-time">'+fmtT(o.start)+' – '+fmtT(o.end)+'</span><span class="v3-sw-h">'+h+'<i>h</i></span></div>' +
     '<div class="v3-sw-owner">'+esc(o.owner && o.owner.name || 'Employee')+' · '+esc(o.department||'')+'</div>' +
-    (partner ? '<div class="v3-sw-rows"><div class="v3-sw-row"><span class="lbl in">IN</span><span>'+fmtD(partner.start)+' '+fmtT(partner.start)+' – '+fmtT(partner.end)+'</span><span>'+hrsOf(partner.start,partner.end)+' h</span></div></div>' + diffLine
+    (partner ? '<div class="v3-sw-rows"><div class="v3-sw-row"><span class="lbl in">IN</span><span>'+fmtD(partner.start)+' '+fmtT(partner.start)+' – '+fmtT(partner.end)+'</span><span>'+hrsOf(partner.start,partner.end)+' h</span></div></div>' + diffLine + noteLine
              : '<div class="v3-sw-lbl">Will take any one of</div>' +
                '<div class="v3-sw-rows">'+shown.map(w=>'<div class="v3-sw-row"><span>'+fmtD(w.start)+' '+fmtT(w.start)+' – '+fmtT(w.end)+'</span></div>').join('')+'</div>' +
                (more>0 ? '<details class="v3-sw-more"><summary>+ '+more+' more time'+(more===1?'':'s')+'</summary>'+opts.slice(2).map(w=>'<div class="v3-sw-row"><span>'+fmtD(w.start)+' '+fmtT(w.start)+' – '+fmtT(w.end)+'</span></div>').join('')+'</details>' : '')) +
