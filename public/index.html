@@ -1913,11 +1913,15 @@ async function realRegister(){
 }
 async function rMgrStats(){
   if(!REAL||ME.role!=='manager')return;
+  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+  /* The two account tiles are counted from the team list that is already loaded, and
+     they are set before the swap stats call: a failed stats request must never leave
+     the approval count sitting on a stale zero. */
+  set('mst-total',TEAM.filter(u=>u.active!==false).length);
+  set('mst-pend',TEAM.filter(u=>u.membership!=='approved'&&u.role!=='manager'&&u.active!==false).length);
   try{
     const d=await api('/swaps/stats/summary');const st=d.stats||{};
-    const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
-    const pendingAccounts=TEAM.filter(u=>u.membership!=='approved'&&u.role!=='manager'&&u.active!==false).length;
-    set('mst-total',TEAM.filter(u=>u.active!==false).length);set('mst-pend',pendingAccounts);set('mst-urg',st.urgent||0);set('mst-appr',st.approved||0);
+    set('mst-urg',st.urgent||0);set('mst-appr',st.approved||0);
     set('rp-tot',st.total||0);set('rp-appr',st.approved||0);set('rp-rej',st.rejected||0);set('rp-open',st.open||0);
     const tot=st.total||1;
     [['a',st.approved||0],['p',st.accepted||0],['o',st.open||0],['r',st.rejected||0]].forEach(([k,v])=>{
