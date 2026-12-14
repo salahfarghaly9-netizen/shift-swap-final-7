@@ -56,7 +56,8 @@ async function apply(a,b,session,actor,byConsent){const {sa,sb,cfg,warnings}=awa
   const fmt=n=>new Date(n).toISOString().slice(0,16).replace('T',' ');
   const ha=(a.end-a.start)/3600000,hb=(b.end-b.start)/3600000;
   const line=(ua?.name||'Employee')+' gave '+fmt(a.start)+' to '+fmt(a.end)+' and received '+fmt(b.start)+' to '+fmt(b.end)+' back from '+(ub?.name||'a colleague')+'. '+ha+' h out / '+hb+' h in, '+(Math.abs(ha-hb)>0.001?'unequal hours and both sides acknowledged them.':'equal hours.')+' Cairo time.';
-  const managers=await User.find({role:'manager',isActive:true,department:a.department}).select('email').session(session||null);
+  const allManagers=await User.find({role:'manager',isActive:true}).select('email department').session(session||null);
+  const managers=allManagers.filter(m=>!m.department||String(m.department).toLowerCase()===String(a.department||'').toLowerCase());
   for(const m of managers){
    /* no session here on purpose: the notification service also sends the push and the email */
    await notify(m._id,'market_completed','Swap completed',line,null,null,null,null,String(a._id));
