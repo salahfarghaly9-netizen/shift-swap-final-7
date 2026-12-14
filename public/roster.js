@@ -324,3 +324,76 @@ window.cancelMarket=async function(id){
     } catch (e) {}
   };
 })();
+
+/* Swap tab entry point. An employee can start an offer from this page without
+   having to find My week first, and a person with nothing to offer is told so
+   plainly instead of seeing an empty page. */
+(function () {
+  function host() {
+    var p = document.getElementById('pg-swaps');
+    if (!p) return null;
+    var h = document.getElementById('shift-market');
+    if (!h) {
+      h = document.createElement('section');
+      h.className = 'card preview-card';
+      h.id = 'shift-market';
+      h.innerHTML = '<div id="market-form"></div><div id="market-list"></div>';
+      p.appendChild(h);
+    }
+    h.style.display = '';
+    return h;
+  }
+  window.offerEntry = async function () {
+    var h = host();
+    if (!h || typeof marketForm !== 'function') return;
+    await marketForm();
+    var f = document.getElementById('market-form');
+    if (f && f.scrollIntoView) { try { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+  };
+  function upcoming() {
+    if (!REAL || !ME) return Promise.resolve([]);
+    return api('/shifts?userId=' + ME.id).then(function (d) {
+      return (d.shifts || []).filter(function (s) {
+        return s.status === 'Confirmed' && !isLeaveType(s.type) &&
+          Date.parse(String(s.date).slice(0, 10) + 'T' + s.startTime + 'Z') > cairoWallNow();
+      });
+    }).catch(function () { return []; });
+  }
+  function build() {
+    var h = host();
+    if (!h || !REAL || !ME) return;
+    Array.prototype.forEach.call(h.children, function (c) {
+      if (c.id === 'wf-entry' || c.id === 'market-form' || c.id === 'market-list') return;
+      if (c.tagName === 'H3' || c.tagName === 'P' || c.tagName === 'BUTTON') c.style.display = 'none';
+    });
+    var card = document.getElementById('wf-entry');
+    if (!card) {
+      card = document.createElement('section');
+      card.id = 'wf-entry';
+      card.className = 'card preview-card';
+      card.style.marginBottom = '12px';
+      card.innerHTML = '<h3 style="margin:0 0 6px">Offer a shift or hours</h3>' +
+        '<p id="wf-entry-sub" style="margin:0 0 12px;color:#475569">Pick one of your own shifts, choose the hours to give away, and add the time you can work back. Your request goes to the swap board.</p>' +
+        '<button class="btn bp" id="wf-entry-btn" onclick="window.offerEntry()">Offer a shift or hours</button>';
+      h.insertBefore(card, h.firstChild);
+    }
+    card.style.display = '';
+    upcoming().then(function (list) {
+      var sub = document.getElementById('wf-entry-sub'), btn = document.getElementById('wf-entry-btn');
+      if (!sub || !btn) return;
+      if (list.length) {
+        sub.textContent = 'Pick one of your own shifts, choose the hours to give away, and add the time you can work back. Your request goes to the swap board.';
+        btn.style.display = '';
+      } else {
+        sub.textContent = 'You have no upcoming shifts to offer yet. Your shifts appear here once this week\u2019s schedule is linked to you.';
+        btn.style.display = 'none';
+      }
+    });
+  }
+  if (typeof go === 'function') {
+    var oldGo = go;
+    go = function (p) { oldGo(p); setTimeout(build, 80); setTimeout(build, 900); };
+  }
+  setInterval(build, 1500);
+  setTimeout(build, 1200);
+})();

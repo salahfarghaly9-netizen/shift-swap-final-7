@@ -2089,7 +2089,7 @@ function rSwList(){
         <div class="ria">
           ${sw.req.id!==ME.id
             ?'<button class="btn bs btn-sm" onclick="acceptSw(\''+sw.id+'\',\''+sw.req.name.replace(/'/g,"\\'")+'\')" >✓ Accept</button>'
-            :'<span class="badge bgy">Your request</span><button class="btn bd2 btn-xs" onclick="withdrawSw(\''+sw.id+'\')">Withdraw</button>'}
+            :'<span class="badge bgy">Your request</span>'}
         </div>
       </div>`).join('');
 }
