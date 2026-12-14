@@ -266,8 +266,10 @@ window.cancelMarket=async function(id){
 
 {const link=document.createElement('link');link.rel='stylesheet';link.href='/design-v3.css?v=3';document.head.appendChild(link);const s3=document.createElement('script');s3.src='/design-v3.js?v=3';document.body.appendChild(s3);}
 
-/* The person who asked can cancel their own open request. One button, one call,
-   nothing else: no cancellation flow for a request somebody already offered on. */
+/* The person who asked can cancel their own open request, from their own card.
+   One clear action: the old small "Withdraw" link on the same card is hidden so
+   there are not two buttons doing the same thing, and the section holding the
+   card opens itself when the person has a request waiting, so it can be found. */
 (function () {
   if (typeof rSwList !== 'function') return;
   const before = rSwList;
@@ -286,15 +288,22 @@ window.cancelMarket=async function(id){
       const list = document.getElementById('sw-list');
       if (!list) return;
       const open = SWAPS.filter(s => s.status === 'Open' && (SWF === 'all' || s.urg === SWF));
+      let mineOpen = false;
       list.querySelectorAll('.ri').forEach(function (row, i) {
         const sw = open[i];
         if (!sw) return;
-        if (String(sw.req && sw.req.id) !== String(ME.id)) return;
+        const isMine = String(sw.req && sw.req.id) === String(ME.id);
+        /* the old link, same endpoint, hidden wherever our button appears */
+        row.querySelectorAll('button').forEach(function (b) {
+          if ((b.getAttribute('onclick') || '').indexOf('withdrawSw(') > -1) b.style.display = 'none';
+        });
+        if (!isMine) return;
         if (['Open', 'Proposed', 'Accepted'].indexOf(sw.status) < 0) return;
         if (sw.acc) return;
+        mineOpen = true;
         if (row.querySelector('[data-cancel-swap]')) return;
         const b = document.createElement('button');
-        b.className = 'btn';
+        b.className = 'btn bp';
         b.setAttribute('data-cancel-swap', sw.id);
         b.textContent = 'Cancel request';
         b.onclick = function () { window.cancelSwapRequest(sw.id); };
@@ -303,6 +312,10 @@ window.cancelMarket=async function(id){
         wrap.appendChild(b);
         (row.querySelector('.rii') || row).appendChild(wrap);
       });
+      if (mineOpen) {
+        const host = list.closest('details');
+        if (host && !host.open) host.open = true;
+      }
     } catch (e) {}
   };
 })();
