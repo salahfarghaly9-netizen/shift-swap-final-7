@@ -435,9 +435,18 @@ const ESCALATE_HOURS = 6;
 const CLOSED_TITLE = 'Exchange offer closed';
 const CLOSED_TEXT = 'The hours in this offer had already started, so it was closed. Post a new offer for a future shift.';
 
+/* Swap times are stored as the wall clock read as UTC, so the stored number is not a
+   real instant. Convert to the real Cairo moment before comparing with the clock. */
+function wallToInstant(n) {
+  const d = new Date(n).toISOString();
+  return +cairoStart({ date: d.slice(0, 10), startTime: d.slice(11, 16) });
+}
+
 async function expireOffers(now = new Date()) {
   const t = +now;
-  const stale = await Offer.find({ status: { $in: ['Open', 'Matched'] }, start: { $lte: t } }).limit(200);
+  /* widen the query, then decide on the real start so a stored wall clock is not read as an instant */
+  const stale = (await Offer.find({ status: { $in: ['Open', 'Matched'] }, start: { $lte: t + 6 * 3600000 } }).limit(400))
+    .filter(o => wallToInstant(o.start) <= t);
   let closed = 0;
   for (const o of stale) {
     if (o.partner) {
@@ -467,7 +476,8 @@ const REMIND_TEXT = 'The shift you offered starts tomorrow. If nobody completes 
 async function remindExpiring(now = new Date()) {
   const t = +now;
   const from = t + 23 * 3600000, to = t + 25 * 3600000;
-  const soon = await Offer.find({ status: { $in: ['Open', 'Matched'] }, start: { $gte: from, $lte: to }, reminderSentAt: null }).limit(200);
+  const soon = (await Offer.find({ status: { $in: ['Open', 'Matched'] }, start: { $gte: from - 6 * 3600000, $lte: to + 6 * 3600000 }, reminderSentAt: null }).limit(400))
+    .filter(o => { const real = wallToInstant(o.start); return real >= from && real <= to; });
   let sent = 0;
   for (const o of soon) {
     await alert(o.owner, 'market_expiring', REMIND_TITLE, REMIND_TEXT, 'remind:' + o._id);
