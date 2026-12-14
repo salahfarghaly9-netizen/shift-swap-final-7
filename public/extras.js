@@ -255,7 +255,7 @@
       if (!rows.length) { body.innerHTML = '<p class="x-muted">No shifts recorded for ' + esc(d.year) + ' yet.</p>'; return; }
       if (summaryState.tab === 'leave') {
         body.innerHTML = rows.sort(function (a, b) { return b.annualLeave - a.annualLeave; }).map(function (r) {
-          return '<div class="x-person-row"><div class="nm">' + esc(r.name) + '</div><div class="x-chips">' +
+          return '<div class="x-person-row"><div class="nm">' + esc(r.name) + (r.hrCode ? ' <span class="x-chip">HR ' + esc(r.hrCode) + '</span>' : '') + '</div><div class="x-chips">' +
             '<span class="x-chip">' + r.annualLeave + ' annual used</span>' +
             '<span class="x-chip ok">' + r.leaveRemaining + ' left of ' + r.entitlement + '</span>' +
             (r.casualLeave ? '<span class="x-chip">' + r.casualLeave + ' casual (EM)</span>' : '') +
@@ -266,7 +266,7 @@
       } else {
         body.innerHTML = rows.sort(function (a, b) { return (b.nights + b.weekends) - (a.nights + a.weekends); }).map(function (r) {
           var diff = Math.round((r.hoursGiven - r.hoursTaken) * 10) / 10;
-          return '<div class="x-person-row"><div class="nm">' + esc(r.name) + '</div><div class="x-chips">' +
+          return '<div class="x-person-row"><div class="nm">' + esc(r.name) + (r.hrCode ? ' <span class="x-chip">HR ' + esc(r.hrCode) + '</span>' : '') + '</div><div class="x-chips">' +
             '<span class="x-chip">' + r.nights + ' nights</span>' +
             '<span class="x-chip">' + r.weekends + ' weekends</span>' +
             '<span class="x-chip">' + r.hours + ' h worked</span>' +
@@ -274,7 +274,7 @@
             '<span class="x-chip">' + r.hoursTaken + ' h taken</span>' +
             (diff ? '<span class="x-chip' + (diff > 0 ? ' ok' : ' warn') + '">' + (diff > 0 ? '+' : '') + diff + ' h</span>' : '') +
             '</div></div>';
-        }).join('') + '<p class="x-muted">Weekend is Friday and Saturday, the same way the roster counts it.</p>';
+        }).join('') + '<p class="x-muted">Weekend is Friday and Saturday, the same way the roster counts it. The HR code tells two people with the same name apart.</p>';
       }
     } catch (e) {
       body.innerHTML = '<p class="x-muted">' + esc(e.message) + '</p>';

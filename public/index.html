@@ -1214,7 +1214,7 @@ body {
           <div class="ph"><h2>Manager Dashboard</h2><p>Team overview — Nextcare Medical Care</p></div>
           <div class="sts">
             <div class="st sb"><div class="sl">Total Team</div><div class="sv" id="mst-total">12</div><div class="ss">active members</div></div>
-            <div class="st sa"><div class="sl">Awaiting Approval</div><div class="sv" id="mst-pend">3</div><div class="ss">needs review</div></div>
+            <div class="st sa" id="tile-pend" role="button" tabindex="0" style="cursor:pointer" onclick="go('team')" onkeypress="if(event.key==='Enter')go('team')" title="Open the team directory and approve the accounts waiting there"><div class="sl">Accounts to approve</div><div class="sv" id="mst-pend">0</div><div class="ss">waiting for you</div></div>
             <div class="st sr"><div class="sl">Urgent Requests</div><div class="sv" id="mst-urg">2</div><div class="ss">open</div></div>
             <div class="st sg"><div class="sl">Approved Total</div><div class="sv" id="mst-appr">34</div><div class="ss">this month</div></div>
           </div>
@@ -1916,7 +1916,8 @@ async function rMgrStats(){
   try{
     const d=await api('/swaps/stats/summary');const st=d.stats||{};
     const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
-    set('mst-total',TEAM.filter(u=>u.active!==false).length);set('mst-pend',st.accepted||0);set('mst-urg',st.urgent||0);set('mst-appr',st.approved||0);
+    const pendingAccounts=TEAM.filter(u=>u.membership!=='approved'&&u.role!=='manager'&&u.active!==false).length;
+    set('mst-total',TEAM.filter(u=>u.active!==false).length);set('mst-pend',pendingAccounts);set('mst-urg',st.urgent||0);set('mst-appr',st.approved||0);
     set('rp-tot',st.total||0);set('rp-appr',st.approved||0);set('rp-rej',st.rejected||0);set('rp-open',st.open||0);
     const tot=st.total||1;
     [['a',st.approved||0],['p',st.accepted||0],['o',st.open||0],['r',st.rejected||0]].forEach(([k,v])=>{
