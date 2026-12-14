@@ -46,7 +46,12 @@ function renderMyWeek(){
   const host = document.getElementById('v3-week'); if (!host) return;
   const map = byDay(), days = weekDays();
   const total = Object.values(map).reduce((n, a) => n + a.length, 0);
-  const hours = Object.values(map).reduce((n, a) => n + a.reduce((m, s) => m + hoursOf(s), 0), 0);
+  /* Worked time only, the same rule as the dashboard tiles and the overtime figure:
+     a leave day is not worked hours and must not inflate this header. */
+  const LEAVE_T = ['AnnualLeave', 'SickLeave', 'Training'];
+  const worked = Object.values(map).reduce((n, a) => n + a.filter(s => LEAVE_T.indexOf(s.t) < 0).length, 0);
+  const leaveDays = Object.values(map).reduce((n, a) => n + a.filter(s => LEAVE_T.indexOf(s.t) > -1).length, 0);
+  const hours = Object.values(map).reduce((n, a) => n + a.filter(s => LEAVE_T.indexOf(s.t) < 0).reduce((m, s) => m + hoursOf(s), 0), 0);
   if (!SEL) {
     const t = iso(new Date());
     SEL = (map[t] && map[t].length) ? t : (days.map(iso).find(k => map[k] && map[k].length) || t);
@@ -93,7 +98,7 @@ function renderMyWeek(){
   }).join('');
 
   host.innerHTML =
-    '<div class="v3-week-head"><div><h1>My week</h1><div class="v3-sub">\u0623\u0633\u0628\u0648\u0639\u064a \u00b7 ' + total + ' shift' + (total === 1 ? '' : 's') + ' \u00b7 ' + hours + ' h</div></div></div>' +
+    '<div class="v3-week-head"><div><h1>My week</h1><div class="v3-sub">\u0623\u0633\u0628\u0648\u0639\u064a \u00b7 ' + worked + ' shift' + (worked === 1 ? '' : 's') + ' \u00b7 ' + hours + ' h' + (leaveDays ? ' \u00b7 ' + leaveDays + ' on leave' : '') + '</div></div></div>' +
     '<div class="v3-strip">' + strip + '</div>' +
     '<div class="v3-legend"><span><i style="background:var(--v3-blue)"></i>Office</span><span><i style="background:var(--v3-teal)"></i>Home</span><span><i style="background:var(--v3-grey)"></i>Off</span><span><i style="background:var(--v3-annual)"></i>Annual</span><span><i style="background:var(--v3-sick)"></i>Sick</span></div>' +
     hero +
@@ -153,9 +158,7 @@ function swapCard(o, d){
   /* Unequal hours are allowed, so the difference is spelled out on the card. */
   const diffLine = partner ? '<div style="margin-top:8px;font-size:13px;font-weight:700;color:' + (gap > 0 ? '#0f766e' : gap < 0 ? '#b91c1c' : '#64748b') + '">' + (gap === 0 ? 'Equal hours' : (gap > 0 ? '+' + gap + ' h for you' : gap + ' h against you')) + ' <span style="font-weight:400;color:#64748b">(' + h + ' h out / ' + inH + ' h in)</span></div>' : '';
   const whole = !(o.shift && o.shift.partial);
-  /* P3: one plain line when the closer fit was not free. */
-  const noteLine = (partner && o.matchNote) ? '<div style="margin-top:6px;font-size:12px;line-height:1.45;color:#64748b">' + esc(o.matchNote) + '</div>' : '';
-  let tag = o.status === 'Open' ? 'Available' : o.status === 'Matched' ? (mine ? (conf ? 'You confirmed' : 'Waiting for you') : 'Both sides confirming') : o.status === 'Approved' ? 'Completed - manager told' : o.status;
+  let tag = o.status === 'Open' ? 'Available' : o.status === 'Matched' ? (auto ? (mine ? (conf ? 'You confirmed' : 'Waiting for you') : 'Both sides confirming') : 'Waiting for manager') : o.status;
   const opts = (o.returnOptions && o.returnOptions.length ? o.returnOptions : [{start:o.wantStart,end:o.wantEnd}]);
   const shown = opts.slice(0,2);
   const more = opts.length - shown.length;
@@ -171,7 +174,7 @@ function swapCard(o, d){
     '<div class="v3-sw-date">'+fmtD(o.start)+'</div>' +
     '<div class="v3-sw-main"><span class="v3-sw-time">'+fmtT(o.start)+' – '+fmtT(o.end)+'</span><span class="v3-sw-h">'+h+'<i>h</i></span></div>' +
     '<div class="v3-sw-owner">'+esc(o.owner && o.owner.name || 'Employee')+' · '+esc(o.department||'')+'</div>' +
-    (partner ? '<div class="v3-sw-rows"><div class="v3-sw-row"><span class="lbl in">IN</span><span>'+fmtD(partner.start)+' '+fmtT(partner.start)+' – '+fmtT(partner.end)+'</span><span>'+hrsOf(partner.start,partner.end)+' h</span></div></div>' + diffLine + noteLine
+    (partner ? '<div class="v3-sw-rows"><div class="v3-sw-row"><span class="lbl in">IN</span><span>'+fmtD(partner.start)+' '+fmtT(partner.start)+' – '+fmtT(partner.end)+'</span><span>'+hrsOf(partner.start,partner.end)+' h</span></div></div>' + diffLine
              : '<div class="v3-sw-lbl">Will take any one of</div>' +
                '<div class="v3-sw-rows">'+shown.map(w=>'<div class="v3-sw-row"><span>'+fmtD(w.start)+' '+fmtT(w.start)+' – '+fmtT(w.end)+'</span></div>').join('')+'</div>' +
                (more>0 ? '<details class="v3-sw-more"><summary>+ '+more+' more time'+(more===1?'':'s')+'</summary>'+opts.slice(2).map(w=>'<div class="v3-sw-row"><span>'+fmtD(w.start)+' '+fmtT(w.start)+' – '+fmtT(w.end)+'</span></div>').join('')+'</details>' : '')) +
