@@ -173,8 +173,7 @@ router.get('/export/week', async (req, res) => {
       }
       extra.sort((a, b) => a.p.name.localeCompare(b.p.name) || a.e.date.localeCompare(b.e.date) || String(a.e.startTime).localeCompare(String(b.e.startTime)));
       for (const { p, e } of extra) {
-        /* An OFF row is a day off, not a 24-hour shift. */
-        const h = e.type === 'Off' ? 0 : hoursOf(e);
+        const h = hoursOf(e);
         rosterHours += h;
         ws.addRow({
           name: p.name,
@@ -343,7 +342,7 @@ router.get('/report/summary', managerOnly, async (req, res) => {
     const unlinked = await unlinkedRosterPeople();
     for (const p of unlinked) {
       const own = (p.entries || []).filter(e => entryInRange(e, fromISO, toISO));
-      const worked = own.filter(e => e.type !== 'Off' && !LEAVE_TYPES.includes(e.type));
+      const worked = own.filter(e => !LEAVE_TYPES.includes(e.type));
       const annual = own.filter(e => e.type === 'AnnualLeave' && e.leaveKind === 'Annual').length;
       const casual = own.filter(e => e.type === 'AnnualLeave' && e.leaveKind === 'Casual').length;
       rows.push({
