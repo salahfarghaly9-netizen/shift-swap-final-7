@@ -136,8 +136,9 @@ function renderApprovals(){
 
 /* ---- Swap: cards lead with the exchange ---- */
 let SWTAB = 'market';
-const fmtD = ts => new Date(ts).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
-const fmtT = ts => { const d=new Date(ts); return P(d.getHours())+':'+P(d.getMinutes()); };
+const fmtD = ts => new Date(ts).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+/* Swap times are stored as the wall clock the person picked, so they are shown in UTC, not shifted to the browser's timezone. */
+const fmtT = ts => { const d=new Date(ts); return P(d.getUTCHours())+':'+P(d.getUTCMinutes()); };
 const hrsOf = (a,b) => Math.round(((b-a)/3600000)*10)/10;
 
 function swapCard(o, d){
