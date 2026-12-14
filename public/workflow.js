@@ -51,6 +51,7 @@ const oldRead=readN;readN=function(id,el){const n=NOTIFS.find(x=>x.id===id);oldR
 setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{const id=new URLSearchParams(location.search).get('offer');if(id&&/^[a-f0-9]{24}$/.test(id)){tab='mine';go('swaps');await loadMarket();if(!document.getElementById('offer-'+id)){tab='waiting';renderCards();refreshTabs();}if(!document.getElementById('offer-'+id)){tab='available';renderCards();refreshTabs();}document.getElementById('offer-'+id)?.scrollIntoView({behavior:'smooth',block:'center'});}});
 })();
 
+
 /* ── Option 3: the balance card. Two big numbers, the split bar, the
    difference, who can cover, and one button that names them. ── */
 (function () {
@@ -62,6 +63,7 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
   function span(a, b) { return a && b ? hhmm(a) + ' – ' + hhmm(b) : '—'; }
   function initials(n) { return (n || '?').split(/\s+/).slice(0, 2).map(function (w) { return w[0] || ''; }).join('').toUpperCase(); }
   function first(n) { return (n || '').split(/\s+/)[0] || ''; }
+
 
   /* A window is a pair of datetimes. A roster entry blocks a window when the two overlap,
      including entries that run past midnight. Off days never block. */
@@ -99,6 +101,7 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
     }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   }
 
+
   function render() {
     var form = document.getElementById('market-form');
     if (!form || !form.querySelector('#market-shift')) return;
@@ -110,6 +113,7 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
     var diff = back - out;
     var total = out + back;
     var pct = total > 0 ? Math.round(out / total * 100) : 50;
+
 
     var card = document.getElementById('v3-balance');
     if (!card) {
@@ -158,6 +162,7 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
       '<button type="button" id="v3-send" style="width:100%;margin-top:14px;background:#0f766e;color:#fff;border:0;border-radius:14px;padding:15px;font-size:15px;font-weight:700">' +
         (cover ? 'Ask ' + first(cover.name) : 'Send request') + '</button>';
 
+
     card.querySelector('#v3-send').onclick = function () { if (typeof postMarket === 'function') postMarket(); };
     var retryBtn = card.querySelector('#v3-retry');
     if (retryBtn) retryBtn.onclick = function () { retryBtn.disabled = true; retryBtn.textContent = 'Loading…'; loadRoster(true).then(function () { render(); }); };
@@ -170,6 +175,7 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
     });
   }
 
+
   var rosterFailed = false;
   function loadRoster(force) {
     if (cache && !force) return Promise.resolve(cache);
@@ -177,6 +183,7 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
     return api('/team-roster').then(function (d) { cache = d.people || []; return cache; })
       .catch(function () { cache = null; rosterFailed = true; return null; });
   }
+
 
   function hook() {
     var form = document.getElementById('market-form');
@@ -188,11 +195,13 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
     });
   }
 
+
   var tries = 0;
   var t = setInterval(function () {
     tries++; hook(); if (tries > 40) clearInterval(t);
   }, 500);
 })();
+
 
 /* 14 Dec: Switch User left stale session keys behind, so the next sign-in hit "Not authorised"
    until a reload. Clear every session key on the way out. */
@@ -210,4 +219,21 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install); else install();
   setTimeout(install, 700); setTimeout(install, 2200);
+})();
+/* 14 Dec: the session token is stored under nc_token (the zz_ keys are leftovers from older builds).
+   Clear both on Switch User so the next person never inherits the previous session. */
+(function () {
+  function hardSwitch2() {
+    try { Object.keys(localStorage).forEach(function (k) { if (k === 'nc_token' || k.indexOf('zz_') === 0) localStorage.removeItem(k); }); } catch (e) {}
+    try { sessionStorage.clear(); } catch (e) {}
+    location.reload();
+  }
+  function install2() {
+    window.logout = function () { hardSwitch2(); };
+    window.logout.__hardSwitch = true;
+    window.logout.__hardSwitch2 = true;
+  }
+  install2();
+  setTimeout(install2, 700);
+  setTimeout(install2, 2400);
 })();
