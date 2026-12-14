@@ -13,6 +13,7 @@ const Swap = require('../models/SwapRequest');
 const Offer = require('../models/MarketOffer');
 const Balance = require('../models/HourBalance');
 const Setting = require('../models/AppSetting');
+const RosterPerson = require('../models/RosterPerson');
 const { protect, managerOnly } = require('../middleware/auth');
 const { notify } = require('../services/notificationService');
 const { cairoStart } = require('../services/notificationService');
@@ -69,6 +70,17 @@ function isNight(s) {
 /* The team's week runs Sunday to Saturday and the weekend is Friday and
    Saturday, which is how the imported roster counts it. */
 function isWeekend(s) { const d = new Date(s.date).getUTCDay(); return d === 5 || d === 6; }
+
+/* Only one account is linked to a roster name, so the other people's schedule
+   lives on the roster row, not on shift records. Anything that reports on the
+   team has to read both or most of the team disappears. */
+async function unlinkedRosterPeople() {
+  const all = await RosterPerson.find().lean();
+  return all.filter(p => !p.linkedUser);
+}
+function entryInRange(e, fromISO, toISO) {
+  return !!e && typeof e.date === 'string' && e.date >= fromISO && e.date < toISO;
+}
 
 async function workbookResponse(res, wb, filename) {
   const buf = await wb.xlsx.writeBuffer();
@@ -147,7 +159,37 @@ router.get('/export/week', async (req, res) => {
         status: s.status
       });
     }
-    const totalRow = ws.addRow({ name: 'Total', hours: round1(shifts.reduce((n, s) => n + hoursOf(s), 0)) });
+    /* People whose roster name is not linked to an account have no shift records.
+       Their week comes from the imported roster rows, or they vanish from the file. */
+    let rosterHours = 0;
+    if (req.user.role === 'manager') {
+      const fromISO = start.toISOString().slice(0, 10), toISO = end.toISOString().slice(0, 10);
+      const people = await unlinkedRosterPeople();
+      const extra = [];
+      for (const p of people) for (const e of (p.entries || [])) {
+        if (!entryInRange(e, fromISO, toISO)) continue;
+        if (req.query.department && String(p.department || '') !== String(req.query.department)) continue;
+        extra.push({ p, e });
+      }
+      extra.sort((a, b) => a.p.name.localeCompare(b.p.name) || a.e.date.localeCompare(b.e.date) || String(a.e.startTime).localeCompare(String(b.e.startTime)));
+      for (const { p, e } of extra) {
+        const h = hoursOf(e);
+        rosterHours += h;
+        ws.addRow({
+          name: p.name,
+          department: p.department || '—',
+          date: e.date,
+          day: dayName(e.date),
+          start: e.startTime,
+          end: e.endTime,
+          hours: h,
+          type: leaveLabelOf(e),
+          mode: e.workMode || 'Unspecified',
+          status: 'From roster'
+        });
+      }
+    }
+    const totalRow = ws.addRow({ name: 'Total', hours: round1(shifts.reduce((n, s) => n + hoursOf(s), 0) + rosterHours) });
     totalRow.font = { bold: true };
     ws.views = [{ state: 'frozen', ySplit: 1 }];
     await workbookResponse(res, wb, 'systo-week-' + start.toISOString().slice(0, 10) + '.xlsx');
@@ -294,6 +336,36 @@ router.get('/report/summary', managerOnly, async (req, res) => {
         balance: round1(b ? b.balance : 0)
       };
     });
+    /* The same gap here: the report walked accounts only, so the roster people
+       without an account had no row at all. Their year is read from the roster. */
+    const fromISO = from.toISOString().slice(0, 10), toISO = to.toISOString().slice(0, 10);
+    const unlinked = await unlinkedRosterPeople();
+    for (const p of unlinked) {
+      const own = (p.entries || []).filter(e => entryInRange(e, fromISO, toISO));
+      const worked = own.filter(e => !LEAVE_TYPES.includes(e.type));
+      const annual = own.filter(e => e.type === 'AnnualLeave' && e.leaveKind === 'Annual').length;
+      const casual = own.filter(e => e.type === 'AnnualLeave' && e.leaveKind === 'Casual').length;
+      rows.push({
+        id: 'roster:' + String(p._id),
+        name: p.name,
+        department: p.department || '',
+        shifts: worked.length,
+        hours: round1(worked.reduce((n, e) => n + hoursOf(e), 0)),
+        nights: worked.filter(isNight).length,
+        weekends: worked.filter(isWeekend).length,
+        annualLeave: annual,
+        casualLeave: casual,
+        unclassifiedLeave: own.filter(e => e.type === 'AnnualLeave' && !e.leaveKind).length,
+        sickLeave: own.filter(e => e.type === 'SickLeave').length,
+        entitlement: ent,
+        leaveRemaining: Math.max(0, ent - annual),
+        hoursGiven: 0,
+        hoursTaken: 0,
+        balance: 0,
+        source: 'roster'
+      });
+    }
+    rows.sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const anyUnclassified = rows.some(r => r.unclassifiedLeave > 0);
     res.json({
       success: true, year, entitlement: ent, weekendDays: 'Friday and Saturday', rows,
