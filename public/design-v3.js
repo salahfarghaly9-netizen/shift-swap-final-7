@@ -147,6 +147,10 @@ function swapCard(o, d){
   const conf = (o.confirmations||[]).some(x => String(x) === String(ME.id));
   const pConf = partner ? (partner.confirmations||[]).some(x => String(x) === String(partner.owner && partner.owner._id)) : false;
   const h = hrsOf(o.start, o.end);
+  const inH = partner ? hrsOf(partner.start, partner.end) : 0;
+  const gap = partner ? Math.round((inH - h) * 10) / 10 : 0;
+  /* Unequal hours are allowed, so the difference is spelled out on the card. */
+  const diffLine = partner ? '<div style="margin-top:8px;font-size:13px;font-weight:700;color:' + (gap > 0 ? '#0f766e' : gap < 0 ? '#b91c1c' : '#64748b') + '">' + (gap === 0 ? 'Equal hours' : (gap > 0 ? '+' + gap + ' h for you' : gap + ' h against you')) + ' <span style="font-weight:400;color:#64748b">(' + h + ' h out / ' + inH + ' h in)</span></div>' : '';
   const whole = !(o.shift && o.shift.partial);
   let tag = o.status === 'Open' ? 'Available' : o.status === 'Matched' ? (auto ? (mine ? (conf ? 'You confirmed' : 'Waiting for you') : 'Both sides confirming') : 'Waiting for manager') : o.status;
   const opts = (o.returnOptions && o.returnOptions.length ? o.returnOptions : [{start:o.wantStart,end:o.wantEnd}]);
@@ -164,7 +168,7 @@ function swapCard(o, d){
     '<div class="v3-sw-date">'+fmtD(o.start)+'</div>' +
     '<div class="v3-sw-main"><span class="v3-sw-time">'+fmtT(o.start)+' – '+fmtT(o.end)+'</span><span class="v3-sw-h">'+h+'<i>h</i></span></div>' +
     '<div class="v3-sw-owner">'+esc(o.owner && o.owner.name || 'Employee')+' · '+esc(o.department||'')+'</div>' +
-    (partner ? '<div class="v3-sw-rows"><div class="v3-sw-row"><span class="lbl in">IN</span><span>'+fmtD(partner.start)+' '+fmtT(partner.start)+' – '+fmtT(partner.end)+'</span><span>'+hrsOf(partner.start,partner.end)+' h</span></div></div>'
+    (partner ? '<div class="v3-sw-rows"><div class="v3-sw-row"><span class="lbl in">IN</span><span>'+fmtD(partner.start)+' '+fmtT(partner.start)+' – '+fmtT(partner.end)+'</span><span>'+hrsOf(partner.start,partner.end)+' h</span></div></div>' + diffLine
              : '<div class="v3-sw-lbl">Will take any one of</div>' +
                '<div class="v3-sw-rows">'+shown.map(w=>'<div class="v3-sw-row"><span>'+fmtD(w.start)+' '+fmtT(w.start)+' – '+fmtT(w.end)+'</span></div>').join('')+'</div>' +
                (more>0 ? '<details class="v3-sw-more"><summary>+ '+more+' more time'+(more===1?'':'s')+'</summary>'+opts.slice(2).map(w=>'<div class="v3-sw-row"><span>'+fmtD(w.start)+' '+fmtT(w.start)+' – '+fmtT(w.end)+'</span></div>').join('')+'</details>' : '')) +
@@ -187,7 +191,7 @@ async function renderSwap(){
   const list = offers.filter(o => SWTAB === 'mine' ? (mine(o) && ['Open','Matched'].includes(o.status)) : SWTAB === 'waiting' ? o.status === 'Matched' : (o.status === 'Open' && !mine(o)));
   const seg = [['market','Market'],['mine','Mine'],['waiting','Waiting']].map(([k,l]) =>
     '<button class="v3-seg'+(SWTAB===k?' on':'')+'" data-seg="'+k+'">'+l+' <span>'+counts[k]+'</span></button>').join('');
-  host.innerHTML = '<div class="v3-sw-head"><div><h1>Swap</h1><div class="v3-sub">\u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u00b7 Equal hours in and out</div></div>' +
+  host.innerHTML = '<div class="v3-sw-head"><div><h1>Swap</h1><div class="v3-sub">\u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u00b7 Any hours, the difference is shown</div></div>' +
     '<button class="v3-refresh" data-refresh="1" aria-label="Refresh market">\u21bb</button></div>' +
     '<div class="v3-segs">'+seg+'</div>' +
     '<div class="v3-note">Both sides confirm. Rest rules checked. <a href="#" data-how="1">How it works</a></div>' +
@@ -199,7 +203,19 @@ async function renderSwap(){
   const how = host.querySelector('[data-how]'); if (how) how.onclick = e => { e.preventDefault(); if (typeof marketForm === 'function') marketForm(); };
   const on = host.querySelector('[data-offer-new]'); if (on) on.onclick = () => { if (typeof marketForm === 'function') marketForm(); };
   host.querySelectorAll('[data-match]').forEach(b => b.onclick = () => { if (typeof marketForm === 'function') marketForm(); });
-  host.querySelectorAll('[data-confirm]').forEach(b => b.onclick = async () => { await api('/market/'+b.dataset.confirm+'/confirm',{method:'POST'}); if (typeof realReload==='function') await realReload(); renderSwap(); });
+  host.querySelectorAll('[data-confirm]').forEach(b => b.onclick = async () => {
+    const o = offers.find(x => String(x._id) === String(b.dataset.confirm));
+    const p = o ? offers.find(x => String(x._id) === String(o.partner)) : null;
+    const outH = o ? hrsOf(o.start, o.end) : 0;
+    const inH2 = p ? hrsOf(p.start, p.end) : 0;
+    const gap2 = Math.round((inH2 - outH) * 10) / 10;
+    const line = gap2 === 0 ? 'Equal hours: you give ' + outH + ' h and receive ' + inH2 + ' h.'
+      : 'You give ' + outH + ' h and receive ' + inH2 + ' h, so this is ' + (gap2 > 0 ? '+' + gap2 : gap2) + ' h ' + (gap2 > 0 ? 'for you' : 'against you') + '.';
+    if (!confirm(line + ' Confirm this exchange? It completes once the other side confirms too.')) return;
+    try { await api('/market/'+b.dataset.confirm+'/confirm',{method:'POST',body:JSON.stringify({ackHours:true})}); }
+    catch (e) { if (typeof toast === 'function') toast('error', e.message); return; }
+    if (typeof realReload==='function') await realReload(); renderSwap();
+  });
   host.querySelectorAll('[data-decline]').forEach(b => b.onclick = async () => { await api('/market/'+b.dataset.decline+'/decline',{method:'POST'}); renderSwap(); });
   host.querySelectorAll('[data-withdraw]').forEach(b => b.onclick = async () => { await api('/market/'+b.dataset.withdraw+'/withdraw',{method:'POST'}); renderSwap(); });
   host.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { if (typeof cancelMarket === 'function') cancelMarket(b.dataset.remove); });
