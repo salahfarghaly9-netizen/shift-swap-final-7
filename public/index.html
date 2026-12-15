@@ -1838,7 +1838,13 @@ async function api(path,opt={}){
   if(tok())headers.Authorization='Bearer '+tok();
   const r=await fetch('/api'+path,{...opt,headers:{...headers,...(opt.headers||{})}});
   let d={};try{d=await r.json();}catch(_){}
-  if(r.status===401&&tok()&&!/^\/auth\//.test(path)){localStorage.removeItem(TOK_KEY);location.reload();throw new Error('Session expired — sign in again');}
+  if(r.status===401&&tok()&&!/^\/auth\//.test(path)){
+    /* Only the server saying the token itself is dead may sign the person out. A 401
+       while the server restarts, or a request that lost its header, must not wipe it. */
+    const why=String(d.message||'');
+    if(why==='Invalid or expired token'||why==='User not found'){localStorage.removeItem(TOK_KEY);location.reload();throw new Error('Session expired — sign in again');}
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
   if(!r.ok||d.success===false)throw new Error(d.message||(d.errors&&d.errors[0]&&d.errors[0].msg)||'Request failed');
   return d;
 }
@@ -3491,7 +3497,11 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); 
     const d=await api('/auth/me');
     REAL=true;ME=mapUser(d.user);
     await loadReal();boot();
-  }catch(e){localStorage.removeItem(TOK_KEY);}
+  }catch(e){
+    /* A failed request is not proof the login is dead. Keep the token so the person can
+       retry; api() removes it only when the server rejects the token itself. */
+    if(localStorage.getItem(TOK_KEY))toast('error','Could not reach the server. Your login is kept - try again in a moment.');
+  }
 })();
 
 </script>
