@@ -3498,8 +3498,10 @@ document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); 
     REAL=true;ME=mapUser(d.user);
     await loadReal();boot();
   }catch(e){
-    /* A failed request is not proof the login is dead. Keep the token so the person can
-       retry; api() removes it only when the server rejects the token itself. */
+    /* Only the server saying the token is dead clears it. A network error, a timeout or
+       a 500 during a restart keeps the token, so the person can simply try again. */
+    const why=String(e&&e.message||'');
+    if(why==='Invalid or expired token'||why==='User not found'){localStorage.removeItem(TOK_KEY);return;}
     if(localStorage.getItem(TOK_KEY))toast('error','Could not reach the server. Your login is kept - try again in a moment.');
   }
 })();
