@@ -64,9 +64,62 @@ const todayISO = () => { const n = new Date(); return n.getFullYear()+'-'+pad(n.
 
 let WEEK = null, ROSTER = null, ROSTER_AT = 0, MOBDAY = null;
 
+/* Team roster: keep the last copy on this device and check for a newer one in the
+   background. The full team list is the heaviest thing the app sends (about 355 KB),
+   and it only changes when a manager imports a roster, so a repeat open should cost a
+   conditional request (a few hundred bytes) instead of the whole file. */
+const ROSTER_KEY = 'systo_roster_cache_v1';
+
+function rosterCached(){
+  try { const raw = localStorage.getItem(ROSTER_KEY); if (!raw) return null;
+    const c = JSON.parse(raw); if (c && Array.isArray(c.people)) return c; } catch (_) {}
+  return null;
+}
+function rosterSave(people, etag){
+  try { localStorage.setItem(ROSTER_KEY, JSON.stringify({at: Date.now(), etag: etag || null, people})); } catch (_) {}
+}
+async function rosterFetch(etag){
+  const headers = {};
+  if (tok()) headers.Authorization = 'Bearer ' + tok();
+  if (etag) headers['If-None-Match'] = etag;
+  const r = await fetch('/api/team-roster', {headers});
+  if (r.status === 304) return {notModified: true};
+  if (r.status === 401 && tok()) {
+    /* Same rule as api(): only the server saying the token is dead signs the person out. */
+    let d = {}; try { d = await r.json(); } catch (_) {}
+    const why = String(d.message || '');
+    if (why === 'Invalid or expired token' || why === 'User not found') {
+      localStorage.removeItem(TOK_KEY); location.reload();
+      throw new Error('Session expired — sign in again');
+    }
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+  if (!r.ok) throw new Error('Request failed');
+  const d = await r.json();
+  if (d.success === false) throw new Error(d.message || 'Request failed');
+  return {people: d.people || [], etag: r.headers.get('ETag')};
+}
+window.apiRoster = async function apiRoster(force){
+  /* Demo preview keeps its own sample roster and must never read this cache. */
+  if (localStorage.getItem('nc_token') === 'demo') return (await api('/team-roster')).people || [];
+  const cached = rosterCached();
+  if (!force && cached) {
+    rosterFetch(cached.etag).then(r => {
+      if (r.notModified) return;
+      rosterSave(r.people, r.etag);
+      if (typeof window.onRosterRefreshed === 'function') window.onRosterRefreshed();
+    }).catch(() => {});
+    return cached.people;
+  }
+  const r = await rosterFetch(cached && cached.etag);
+  if (r.notModified && cached) return cached.people;
+  rosterSave(r.people, r.etag);
+  return r.people;
+};
+
 async function rosterData(force){
   if (ROSTER && !force && Date.now()-ROSTER_AT < 60000) return ROSTER;
-  const d = await api('/team-roster'); ROSTER = d.people || []; ROSTER_AT = Date.now(); return ROSTER;
+  ROSTER = await apiRoster(force); ROSTER_AT = Date.now(); return ROSTER;
 }
 
 function weekHas(people, week){
@@ -297,9 +350,9 @@ async function bulkLink(){
   const pg = document.getElementById('pg-team'); if (!pg || pg.dataset.v2) return;
   pg.dataset.v2 = '1';
   try {
-    const [people, users] = await Promise.all([api('/team-roster'), api('/users')]);
-    const linked = new Set((people.people||[]).filter(p => p.linkedUser).map(p => String(p.linkedUser)));
-    const roster = (people.people||[]).filter(p => !p.linkedUser);
+    const [peopleArr, users] = await Promise.all([apiRoster(true), api('/users')]);
+    const linked = new Set(peopleArr.filter(p => p.linkedUser).map(p => String(p.linkedUser)));
+    const roster = peopleArr.filter(p => !p.linkedUser);
     const byName = {};
     roster.forEach(p => { byName[p.name.trim().toLowerCase()] = p; });
     const matches = (users.users||[]).filter(u => u.membership === 'approved' && !linked.has(String(u._id)) && byName[(u.name||'').trim().toLowerCase()])
