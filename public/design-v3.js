@@ -326,7 +326,7 @@ function ensureCredits() {
   const lc = document.querySelector('#ls .lc');
   if (lc && !lc.querySelector('.systo-credit')) {
     const d = document.createElement('div'); d.textContent = CREDIT;
-    creditStyle(d, 'margin-top:14px;border-top:1px solid #E3E7E2;padding-top:10px;');
+    creditStyle(d, 'margin-top:14px;border-top:1px solid #E3E7E2;padding-top:10px;padding-left:0;padding-right:0;white-space:nowrap;');
     lc.appendChild(d);
   }
   const lf = document.querySelector('#ls .lf');
