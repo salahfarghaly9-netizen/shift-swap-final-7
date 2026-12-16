@@ -1940,6 +1940,13 @@ async function realRegister(){
     const body={name,email,password,department};
     if(managerCode){body.role='manager';body.managerCode=managerCode;}
     const d=await api('/auth/register',{method:'POST',body:JSON.stringify(body)});
+    /* A new account waits for the manager, so the server returns no token and no
+       user. Say that plainly instead of signing in with an empty account. */
+    if(!d||!d.token||!d.user){
+      localStorage.removeItem(TOK_KEY);
+      authErr(d&&d.message?d.message:'Registration received. Your manager must approve your account before you can sign in.');
+      return;
+    }
     localStorage.setItem(TOK_KEY,d.token);REAL=true;ME=mapUser(d.user);
     await loadReal();boot();
   }catch(e){authErr(e.message);}
