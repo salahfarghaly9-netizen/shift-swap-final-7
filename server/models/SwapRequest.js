@@ -7,6 +7,8 @@ const swapSchema = new mongoose.Schema({
   consentAt:Date,
   consentSnapshot:mongoose.Schema.Types.Mixed,
   acceptor:       { type:mongoose.Schema.Types.ObjectId, ref:'User', default:null },
+  /* set when one person was asked directly to cover the shift (Find cover) */
+  askedUser:      { type:mongoose.Schema.Types.ObjectId, ref:'User', default:null },
   reason:         { type:String, maxlength:500 },
   availableTimes: { type:String, maxlength:300 },
   urgency:        { type:String, enum:['Normal','Medium','Urgent'], default:'Normal' },
