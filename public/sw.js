@@ -8,7 +8,7 @@
  *  - Images/icons → Cache First
  */
 
-const CACHE_NAME    = 'nextcare-v14-copy';
+const CACHE_NAME    = 'nextcare-v15-copy';
 const API_CACHE     = 'nextcare-api-v1';
 const OFFLINE_URL   = '/offline.html';
 
@@ -20,6 +20,7 @@ const STATIC_ASSETS = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/offline.html',
+  '/cover.js',
 ];
 
 // ── INSTALL ────────────────────────────────────────────────────

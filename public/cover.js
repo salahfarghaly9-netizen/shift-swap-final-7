@@ -1,0 +1,232 @@
+/* Find cover — its own section, separate from Swap Requests and the Swap Market.
+   Pick one of your shifts, and Systo checks the team roster and everyone's own
+   shifts, then shows the colleagues who can actually take it, with the reason
+   each one fits. You can ask one person or several at once; the first yes goes
+   to the manager for approval exactly like a normal swap. */
+(() => {
+  if (document.getElementById('pg-cover')) return;
+
+  const E = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LEAVE = ['AnnualLeave', 'SickLeave', 'Training', 'Off'];
+  const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const iso = d => d.toISOString().slice(0, 10);
+  const fmtDate = v => { const x = new Date(String(v).slice(0, 10) + 'T00:00:00Z'); return DAY[x.getUTCDay()] + ' ' + x.getUTCDate() + ' ' + MON[x.getUTCMonth()]; };
+  const initials = n => String(n || '?').trim().split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase();
+
+  let SHIFTS = [];
+  let CHOSEN = '';
+  let DATA = null;
+  const PICKED = new Set();
+
+  /* ---------- the page and its sidebar entry ---------- */
+  const style = document.createElement('style');
+  style.textContent = `
+    #pg-cover .cv-row{display:flex;gap:12px;align-items:flex-start;border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin:0 0 10px;background:#fff}
+    #pg-cover .cv-row.on{border-color:#0f766e;box-shadow:0 0 0 1px #0f766e inset}
+    #pg-cover .cv-av{width:34px;height:34px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:0 0 auto}
+    #pg-cover .cv-name{font-size:14px;font-weight:700;line-height:1.2}
+    #pg-cover .cv-hours{font-size:12px;color:#0f766e;font-weight:700;margin-top:2px}
+    #pg-cover .cv-why{font-size:12px;color:#64748b;margin:5px 0 0;line-height:1.45}
+    #pg-cover .cv-why span{display:block}
+    #pg-cover .cv-pick{width:22px;height:22px;margin:6px 2px 0 0;flex:0 0 auto;accent-color:#0f766e}
+    #pg-cover .cv-chip{display:inline-block;font-size:11px;font-weight:700;background:#ccfbf1;color:#0f766e;border-radius:99px;padding:2px 9px;margin-left:6px}
+    #pg-cover .cv-warn{display:inline-block;font-size:11px;font-weight:700;background:#fffbeb;color:#b45309;border-radius:99px;padding:2px 9px;margin-left:6px}
+    #pg-cover .cv-note{font-size:12px;color:#64748b;margin:10px 0 0}
+    @media(max-width:768px){#pg-cover .cv-row{padding:11px}}
+  `;
+  document.head.appendChild(style);
+
+  const page = document.createElement('div');
+  page.className = 'pg';
+  page.id = 'pg-cover';
+  page.innerHTML = `
+    <div class="ph"><h2>Find cover</h2>
+      <p>Pick a shift you cannot work. Systo checks the team roster and your colleagues' own shifts, then shows who is actually free and why. Ask one person or several at once.</p></div>
+    <section class="card" style="padding:18px;margin-bottom:14px">
+      <label class="fl" for="cover-shift">Shift you need covered</label>
+      <select class="fsl" id="cover-shift"><option value="">Loading your shifts…</option></select>
+      <button class="btn bp" id="cover-find" style="margin-top:14px;width:100%">Find who can cover</button>
+      <p class="cv-note" id="cover-hint"></p>
+    </section>
+    <div id="cover-out"></div>`;
+
+  const anchor = document.getElementById('pg-swaps') || document.getElementById('pg-dash');
+  anchor.parentElement.appendChild(page);
+
+  const navBtn = document.createElement('button');
+  navBtn.className = 'ni';
+  navBtn.setAttribute('data-p', 'cover');
+  navBtn.innerHTML = '<span class="nic">🔎</span> Find Cover';
+  navBtn.onclick = () => go('cover');
+  const empNav = document.getElementById('ne');
+  if (empNav) {
+    const trade = empNav.querySelector('.ni[data-p="trade"]');
+    if (trade && trade.nextSibling) empNav.insertBefore(navBtn, trade.nextSibling);
+    else empNav.appendChild(navBtn);
+  }
+
+  try { if (typeof TITLES === 'object' && TITLES) TITLES.cover = 'Find cover'; } catch (_) {}
+  if (typeof window.go === 'function' && !window.go.__cover) {
+    const base = window.go;
+    window.go = function (p) { base(p); if (p === 'cover') setTimeout(initCover, 30); };
+    window.go.__cover = true;
+  }
+
+  /* ---------- data ---------- */
+  async function loadShifts(force) {
+    if (SHIFTS.length && !force) return SHIFTS;
+    const today = iso(new Date());
+    const to = iso(new Date(Date.now() + 60 * 86400000));
+    const d = await api('/shifts?from=' + today + '&to=' + to);
+    const now = Date.now();
+    SHIFTS = (d.shifts || [])
+      .filter(s => s.status === 'Confirmed' && !LEAVE.includes(s.type))
+      .filter(s => {
+        const day = String(s.date).slice(0, 10);
+        const end = new Date(day + 'T' + (s.endTime || '23:59') + ':00Z').getTime();
+        return end > now || day > today;
+      })
+      .map(s => ({ id: s._id, date: String(s.date).slice(0, 10), startTime: s.startTime, endTime: s.endTime, type: s.type, department: s.department }))
+      .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+    return SHIFTS;
+  }
+
+  function paintShiftPicker() {
+    const sel = document.getElementById('cover-shift');
+    if (!sel) return;
+    if (!SHIFTS.length) {
+      sel.innerHTML = '<option value="">No upcoming shift to cover</option>';
+      document.getElementById('cover-hint').textContent = 'You have no confirmed shift ahead that can be covered. Ask your manager to add your schedule first.';
+      document.getElementById('cover-find').disabled = true;
+      return;
+    }
+    sel.innerHTML = SHIFTS.map(s => '<option value="' + s.id + '">' + E(fmtDate(s.date) + ' · ' + s.startTime + '-' + s.endTime + ' · ' + s.type) + '</option>').join('');
+    sel.value = CHOSEN && SHIFTS.some(s => s.id === CHOSEN) ? CHOSEN : SHIFTS[0].id;
+    CHOSEN = sel.value;
+    document.getElementById('cover-hint').textContent = 'Only your own confirmed shifts that have not started are listed.';
+    document.getElementById('cover-find').disabled = false;
+  }
+
+  async function initCover() {
+    const out = document.getElementById('cover-out');
+    if (typeof REAL !== 'undefined' && !REAL) {
+      out.innerHTML = '<section class="card" style="padding:18px"><p>Real team data is not included in Demo Preview.</p></section>';
+      return;
+    }
+    try {
+      await loadShifts();
+      paintShiftPicker();
+      if (DATA && DATA.shift && DATA.shift.id === CHOSEN) paintResults();
+      else out.innerHTML = '';
+    } catch (e) { toast('error', e.message); }
+  }
+
+  function paintResults() {
+    const out = document.getElementById('cover-out');
+    if (!DATA) { out.innerHTML = ''; return; }
+    const s = DATA.shift;
+    const list = DATA.candidates || [];
+    const open = list.filter(c => !c.asked);
+    const asked = list.filter(c => c.asked);
+    PICKED.clear();
+
+    const head = '<p class="cv-note" style="margin:0 0 10px">' + E(fmtDate(s.date) + ' · ' + s.startTime + '-' + s.endTime + ' · ' + s.hours + ' h') +
+      ' · checked ' + DATA.checked + ' colleague' + (DATA.checked === 1 ? '' : 's') + ' in your department</p>';
+
+    const row = c => {
+      const on = PICKED.has(c.id);
+      return '<div class="cv-row' + (on ? ' on' : '') + '" data-id="' + E(c.id) + '">' +
+        '<input class="cv-pick" type="checkbox" id="pick-' + E(c.id) + '"' + (on ? ' checked' : '') + ' aria-label="Choose ' + E(c.name) + '">' +
+        '<div class="cv-av">' + E(initials(c.name)) + '</div>' +
+        '<div style="flex:1;min-width:0">' +
+          '<div class="cv-name">' + E(c.name) +
+            (c.over ? '<span class="cv-warn">over ' + 43 + ' h</span>' : '') +
+            (c.asked ? '<span class="cv-chip">asked</span>' : '') +
+          '</div>' +
+          '<div class="cv-hours">' + c.hoursBefore + ' h this week → ' + c.hoursAfter + ' h with your shift</div>' +
+          '<div class="cv-why">' + (c.reasons || []).map(r => '<span>✓ ' + E(r) + '</span>').join('') + '</div>' +
+        '</div></div>';
+    };
+
+    const body = list.length
+      ? '<section class="card" style="padding:18px">' + head +
+        (open.length ? open.map(row).join('') : '<p class="cv-note" style="margin:0">Everyone who can take this shift has already been asked.</p>') +
+        (asked.length ? '<p class="cv-note" style="margin:14px 0 8px;font-weight:700">Already asked</p>' + asked.map(row).join('') : '') +
+        (open.length ? '<button class="btn bp" id="cover-ask" style="width:100%;margin-top:12px" disabled>Choose who to ask</button>' +
+          '<p class="cv-note">They get one notification each and can accept from Swap Requests. The first yes goes to the manager for approval, and the other asks close automatically.</p>' : '') +
+        '</section>'
+      : '<section class="card" style="padding:18px"><p style="font-size:14px;font-weight:700;margin:0 0 6px">Nobody is free for this shift</p>' +
+        '<p class="cv-note" style="margin:0">Everyone checked is either working, on leave, or would not get enough rest. You can still post it to the Swap Market so the whole team sees it.</p></section>';
+
+    const skipped = (DATA.skipped && DATA.skipped.length)
+      ? '<details style="margin-top:14px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:#0f766e">Who was checked and not suggested (' + DATA.skippedCount + ')</summary>' +
+        '<div style="margin-top:8px">' + DATA.skipped.map(p => '<div style="font-size:12px;color:#64748b;padding:6px 0;border-bottom:1px solid #f1f5f9">' + E(p.name) + ' · ' + E(p.reason) + '</div>').join('') + '</div></details>'
+      : '';
+
+    out.innerHTML = body + skipped;
+
+    out.querySelectorAll('.cv-row').forEach(r => {
+      const id = r.getAttribute('data-id');
+      const box = r.querySelector('.cv-pick');
+      if (!box || box.disabled) return;
+      box.onchange = () => {
+        if (box.checked) PICKED.add(id); else PICKED.delete(id);
+        r.classList.toggle('on', box.checked);
+        paintAskButton();
+      };
+    });
+    paintAskButton();
+  }
+
+  function paintAskButton() {
+    const btn = document.getElementById('cover-ask');
+    if (!btn) return;
+    const n = PICKED.size;
+    btn.disabled = n === 0;
+    btn.textContent = n === 0 ? 'Choose who to ask' : 'Ask ' + n + (n === 1 ? ' person' : ' people');
+  }
+
+  async function find() {
+    const btn = document.getElementById('cover-find');
+    const out = document.getElementById('cover-out');
+    CHOSEN = document.getElementById('cover-shift').value;
+    if (!CHOSEN) return;
+    btn.disabled = true; btn.textContent = 'Checking the roster…';
+    try {
+      DATA = await api('/replacements/' + CHOSEN);
+      paintResults();
+    } catch (e) {
+      out.innerHTML = '';
+      toast('error', e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Find who can cover';
+    }
+  }
+
+  async function ask() {
+    const btn = document.getElementById('cover-ask');
+    if (!btn || !PICKED.size || !DATA) return;
+    const ids = [...PICKED];
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await api('/replacements/' + DATA.shift.id + '/ask', { method: 'POST', body: JSON.stringify({ userIds: ids }) });
+      const names = (r.asked || []).map(a => a.name);
+      DATA = await api('/replacements/' + DATA.shift.id);
+      paintResults();
+      const out = document.getElementById('cover-out');
+      const msg = names.length
+        ? 'Asked ' + names.join(', ') + '. They can accept from Swap Requests, then the manager approves it like any other swap.'
+        : 'Nobody new was asked.';
+      const refused = (r.refused || []).map(f => f.name + ' · ' + f.reason).join(' · ');
+      out.insertAdjacentHTML('afterbegin', '<section class="card" style="padding:16px;margin-bottom:14px;border-left:4px solid #0f766e"><p style="font-size:14px;font-weight:700;margin:0">' + E(msg) + '</p>' + (refused ? '<p class="cv-note" style="margin:6px 0 0">' + E(refused) + '</p>' : '') + '</section>');
+    } catch (e) {
+      toast('error', e.message);
+      btn.disabled = false; paintAskButton();
+    }
+  }
+
+  document.getElementById('cover-find').onclick = find;
+  document.getElementById('cover-shift').onchange = () => { CHOSEN = document.getElementById('cover-shift').value; DATA = null; document.getElementById('cover-out').innerHTML = ''; };
+  document.addEventListener('click', e => { if (e.target && e.target.id === 'cover-ask') ask(); });
+})();
