@@ -3,7 +3,7 @@
   --ink:#0B1F2A; --ink-2:#334A57; --ink-3:#6B7F8B;
   --line:#E2E8EC; --line-2:#CBD8DF;
   --bg:#F5F7F8; --surface:#FFFFFF;
-  --accent:#0E7C66; --accent-dark:#0A5F4E; --accent-soft:#E7F3F0;
+  --accent:#256054; --accent-dark:#13332B; --accent-soft:#E7F0EE;
   --ok:#0E7C66; --warn:#B4690E; --danger:#C0392B; --info:#1F6FB2;
   --radius:12px; --radius-sm:8px;
   --shadow-1:0 1px 2px rgba(11,31,42,.06),0 1px 3px rgba(11,31,42,.04);
@@ -35,14 +35,14 @@ small,.muted{font-size:var(--fs-xs);color:var(--ink-3)}
 .btn.bp:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
 
 /* ---- sidebar ---- */
-#sb{background:#0C2230;border-right:1px solid #14303f}
+#sb{background:#13332B;border-right:1px solid #1D453A}
 .ni{font-size:var(--fs-sm);border-radius:var(--radius-sm);color:#D6E2E8}
 .ni.on{background:var(--accent);color:#fff}
 .nl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#7F98A5}
 
 /* ---- sign-in ---- */
 #ls{background:
-  radial-gradient(1100px 500px at 12% -10%, #0E7C66 0%, #0B3B39 45%, #07211F 100%)}
+  radial-gradient(1100px 500px at 12% -10%, #256054 0%, #13332B 45%, #0B211C 100%)}
 #ls .lw{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
 #ls .lc{background:var(--surface);border-radius:18px;box-shadow:var(--shadow-2);padding:34px 32px;max-width:420px;width:100%;border:1px solid rgba(255,255,255,.4)}
 #ls .li{width:46px;height:46px;border-radius:12px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;margin-bottom:14px}
