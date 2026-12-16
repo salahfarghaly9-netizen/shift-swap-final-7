@@ -4,8 +4,8 @@
   "description": "نظام تبادل الشيفتات — Nextcare Medical Care",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B5E4F",
-  "theme_color": "#0B5E4F",
+  "background_color": "#13332B",
+  "theme_color": "#13332B",
   "orientation": "portrait-primary",
   "lang": "ar",
   "dir": "rtl",
@@ -16,16 +16,16 @@
   ],
   "icons": [
     {
-      "src": "/brand/systo-mark-teal.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
-    {
       "src": "/brand/1-systo-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/brand/systo-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [
