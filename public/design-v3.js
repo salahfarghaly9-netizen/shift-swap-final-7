@@ -332,7 +332,7 @@ function ensureCredits() {
   const lf = document.querySelector('#ls .lf');
   if (lf && lf.dataset.credit !== '1') {
     lf.dataset.credit = '1';
-    lf.innerHTML = 'Designed and developed by <strong>Salah Farghaly</strong> \u00b7 salahfarghaly9@gmail.com<br>\u00a9 2026 Nextcare Medical Care';
+    lf.innerHTML = '<span style="white-space:nowrap">Designed and developed by <strong>Salah Farghaly</strong></span><br>salahfarghaly9@gmail.com<br>\u00a9 2026 Nextcare Medical Care';
   }
   const sbf = document.querySelector('.sbf');
   if (sbf && sbf.dataset.credit !== '1') {
