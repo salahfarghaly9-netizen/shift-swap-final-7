@@ -323,7 +323,7 @@ function decorForm(){
         eq.className = 'eqh ok';
         eq.textContent = dur + ' hours out = ' + dur + ' hours back' + (dur % 1 ? '' : ' · equal, will match');
       } else { eq.className = 'eqh bad'; eq.textContent = 'End time must be after start time'; }
-      if (typeof marketDuration === 'function') marketDuration();
+      if (typeof marketDuration === 'function') { try { marketDuration(); } catch (_) {} }
     };
     from.onchange = sync; to.onchange = sync; sync();
   };

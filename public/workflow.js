@@ -22,8 +22,8 @@ postMarket=async function(){try{
   const a=Date.parse(fromEl.value),b=Date.parse(untilEl.value);
   if(!(b>a))return fieldError(untilEl,n+'"Until" must be after "I can work from".');
   if(a<=now)return fieldError(fromEl,n+'"I can work from" has already passed. Pick a future time.');
-  if(a>now+WEEK)return fieldError(fromEl,n+'"I can work from" must be within the next 7 days.');
-  if(b>now+WEEK)return fieldError(untilEl,n+'"Until" must be within the next 7 days.');
+  if(a>now+60*86400000)return fieldError(fromEl,n+'"I can work from" must be within the next 60 days.');
+  if(b>now+60*86400000)return fieldError(untilEl,n+'"Until" must be within the next 60 days.');
   returnOptions.push({start:fromEl.value,end:untilEl.value});
  }
  const body={autoConsent:window.MARKET_AUTO_CONSENT===true,shiftId:document.getElementById('market-shift').value,start:document.getElementById('market-start').value,end:document.getElementById('market-end').value,returnOptions};
@@ -180,8 +180,16 @@ setupNav();checklist();tidyLabels();if(REAL&&ME)realReload().then(async()=>{cons
   function loadRoster(force) {
     if (cache && !force) return Promise.resolve(cache);
     rosterFailed = false;
-    return api('/team-roster').then(function (d) { cache = d.people || []; return cache; })
-      .catch(function () { cache = null; rosterFailed = true; return null; });
+    var attempt = function () {
+      return api('/team-roster').then(function (d) { cache = d.people || []; rosterFailed = false; return cache; });
+    };
+    /* First open can lose the race with the session refresh; try once more
+       before saying the team list could not be loaded. */
+    return attempt().catch(function () {
+      return new Promise(function (r) { setTimeout(r, 800); })
+        .then(attempt)
+        .catch(function () { cache = null; rosterFailed = true; return null; });
+    });
   }
 
 
