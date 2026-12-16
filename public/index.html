@@ -332,15 +332,25 @@ body {
 .sbf a { color: rgba(255,255,255,.5); text-decoration: none; }
 .sbf a:hover { color: rgba(255,255,255,.8); }
 
-/* Sidebar credit line: small, quiet, desktop only (the drawer on phones has no room) */
+/* Sidebar footer: developer info, quiet, desktop only (the phone drawer has no room) */
 .sbc {
   margin-top: auto;
-  padding: 14px 18px 18px;
+  padding: 16px 18px 18px;
   border-top: 1px solid var(--sb-border);
-  font-size: 10px; color: rgba(255,255,255,.62);
-  letter-spacing: .03em; line-height: 1.4;
-  white-space: nowrap;
+  line-height: 1.5;
 }
+.sbcl {
+  font-size: 9px; font-weight: 700; color: rgba(255,255,255,.42);
+  text-transform: uppercase; letter-spacing: .1em;
+}
+.sbcn { margin-top: 5px; font-size: 12px; font-weight: 600; color: rgba(255,255,255,.88); }
+.sbclk {
+  display: block; margin-top: 3px;
+  font-size: 10px; color: rgba(255,255,255,.62);
+  text-decoration: none; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.sbclk:hover { color: #fff; text-decoration: underline; }
 
 /* ─── MAIN ───────────────────────────────────────────────────── */
 .ma { margin-left: 260px; flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
@@ -1044,7 +1054,11 @@ body {
           <button class="ni"    data-p="trade"    onclick="go('trade')">    <span class="nic">🔄</span> Swap Market</button>
         </div>
       </nav>
-      <div class="sbc">Designed and developed by Salah Farghaly</div>
+      <div class="sbc">
+        <div class="sbcl">Developer info</div>
+        <div class="sbcn">Salah Farghaly</div>
+        <a class="sbclk" href="https://www.linkedin.com/in/salah-farghaly-5a0a9b147" target="_blank" rel="noopener noreferrer">linkedin.com/in/salah-farghaly-5a0a9b147</a>
+      </div>
       <div class="sbf">
         <strong>Systo</strong>
         Nextcare Medical Care<br>
