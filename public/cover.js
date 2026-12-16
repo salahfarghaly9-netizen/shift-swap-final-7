@@ -69,7 +69,7 @@
   try { if (typeof TITLES === 'object' && TITLES) TITLES.cover = 'Find cover'; } catch (_) {}
   if (typeof window.go === 'function' && !window.go.__cover) {
     const base = window.go;
-    window.go = function (p) { base(p); if (p === 'cover') setTimeout(initCover, 30); };
+    window.go = function (p) { base(p); if (p === 'cover') setTimeout(initCover, 30); if (p === 'swaps' || p === 'trade') setTimeout(paintIncoming, 500); };
     window.go.__cover = true;
   }
 
@@ -224,6 +224,51 @@
       toast('error', e.message);
       btn.disabled = false; paintAskButton();
     }
+  }
+
+
+  /* ---------- incoming asks, shown on the Swap page ----------
+     A direct ask creates a normal swap request, so the person asked needs one
+     obvious place to accept it: the top of their Swap page. */
+  async function paintIncoming() {
+    const host = document.getElementById('pg-swaps') || document.getElementById('pg-trade');
+    if (!host || !host.classList.contains('on')) return;
+    let box = document.getElementById('cv-incoming');
+    try {
+      const d = await api('/swaps?status=Open');
+      const mine = (typeof ME !== 'undefined' && ME) ? String(ME.id) : '';
+      const open = (d.swaps || []).filter(s => s.status === 'Open' && s.requester && String(s.requester._id) !== mine);
+      const byShift = {};
+      for (const s of open) {
+        const k = s.requesterShift ? String(s.requesterShift._id) : String(s._id);
+        if (!byShift[k]) byShift[k] = s;
+      }
+      const list = Object.values(byShift);
+      if (!list.length) { if (box) box.remove(); return; }
+      const html = '<section class="card" id="cv-incoming" style="padding:16px;margin:0 0 14px;border-left:4px solid #0f766e">' +
+        '<p style="font-size:13px;font-weight:800;margin:0 0 8px">Asked to cover</p>' +
+        list.map(s => {
+          const sh = s.requesterShift || {};
+          return '<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #f1f5f9">' +
+            '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700">' + E(s.requester.name) + ' needs cover</div>' +
+            '<div style="font-size:12px;color:#64748b">' + E(fmtDate(sh.date) + ' · ' + sh.startTime + '-' + sh.endTime) + '</div></div>' +
+            '<button class="btn bp" data-accept="' + E(s._id) + '" style="flex:0 0 auto">Cover this shift</button></div>';
+        }).join('') +
+        '<p class="cv-note" style="margin:8px 0 0">Accepting sends it to the manager for approval, exactly like a normal swap.</p></section>';
+      if (box) box.outerHTML = html;
+      else host.insertAdjacentHTML('afterbegin', html);
+      box = document.getElementById('cv-incoming');
+      box.querySelectorAll('button[data-accept]').forEach(b => {
+        b.onclick = async () => {
+          b.disabled = true; b.textContent = 'Accepting…';
+          try {
+            await api('/swaps/' + b.getAttribute('data-accept') + '/accept', { method: 'POST', body: JSON.stringify({}) });
+            toast('success', 'Accepted — waiting for the manager to approve');
+            paintIncoming();
+          } catch (e) { toast('error', e.message); b.disabled = false; b.textContent = 'Cover this shift'; }
+        };
+      });
+    } catch (e) { /* the Swap page is not the place to report this */ }
   }
 
   document.getElementById('cover-find').onclick = find;
