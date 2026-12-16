@@ -132,6 +132,11 @@ router.post('/:id/accept', async (req, res) => {
     const update=await SwapRequest.updateOne({_id:swap._id,status:'Open'},{$set:{acceptor:req.user._id,status:'Accepted'}});
     if(!update.modifiedCount)return res.status(409).json({success:false,message:'Request changed; refresh.'});
     await User.findByIdAndUpdate(req.user._id,{$inc:{'swapStats.received':1}});
+    /* one shift can be put to several people at once; the first yes closes the other asks */
+    try{
+      const others=await SwapRequest.find({requesterShift:swap.requesterShift,_id:{$ne:swap._id},status:'Open',askedUser:{$ne:null}});
+      for(const o of others){o.status='Withdrawn';await o.save();await notify(o.askedUser,'swap_withdrawn','Cover request closed','A colleague already agreed to cover that shift, so this request is closed.',o._id);}
+    }catch(_){/* the acceptance itself must not fail because of this */}
     const cfg=await swapPolicy();
     if(!cfg.managerApproval){try{await executeSwap(swap._id,null,'');await notify(swap.requester._id,'swap_approved','Swap completed ✓',`${req.user.name} accepted your swap — completed automatically and both schedules are updated.`,swap._id);await notify(req.user._id,'swap_approved','Swap completed ✓','You accepted the swap — completed automatically and both schedules are updated.',swap._id);return res.json({success:true, swap, auto:true, message:'Completed automatically — schedules updated'});}catch(_){/* falls back to manager review */}}
     await notify(swap.requester._id,'swap_accepted','Swap Request Accepted',
