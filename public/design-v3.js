@@ -650,6 +650,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     ['teamroster', 'Team schedule', '\u{1F5D3}', ''],
     ['shifts', 'My week', '\u{1F4C5}', ''],
     ['swaps', 'Swap', '\u21C4', ''],
+    ['cover', 'Find cover', '\u{1F50E}', ''],
     ['reports', 'Reports', '\u{1F4CA}', 'manager']
   ];
   /* Under the menu: Birthdays, then Settings, then one More box. */
@@ -666,7 +667,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
   ];
   /* Gone for good: Google Calendar, Shift notes and the code lookup. The four
      that moved into the top group are hidden in the old list so they show once. */
-  var HIDE = ['dash', 'mgrdash', 'shifts', 'bday', 'reports', 'gcal', 'notes', 'icd10', 'trade', 'post', 'swaps'];
+  var HIDE = ['dash', 'mgrdash', 'shifts', 'bday', 'reports', 'gcal', 'notes', 'icd10', 'trade', 'post', 'swaps', 'cover'];
   var TITLES_EXTRA = {
     settings: 'Settings', teamroster: 'Team schedule', shifts: 'My week',
     team: 'Team directory', addshift: 'Add Shift', bday: 'Birthdays', reports: 'Reports'
@@ -831,6 +832,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     shifts: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/>',
     reports: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
     bday: '<rect x="3" y="10" width="18" height="11" rx="1"/><path d="M3 14h18M12 10v11"/><path d="M12 10C9.6 10 8 8.6 8 7.2A2.4 2.4 0 0 1 12 5.4 2.4 2.4 0 0 1 16 7.2C16 8.6 14.4 10 12 10z"/>',
+    cover: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     settings: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
   };
   function moreItem(p, label) {
