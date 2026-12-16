@@ -8,7 +8,7 @@
  *  - Images/icons → Cache First
  */
 
-const CACHE_NAME    = 'nextcare-v12-copy';
+const CACHE_NAME    = 'nextcare-v13-copy';
 const API_CACHE     = 'nextcare-api-v1';
 const OFFLINE_URL   = '/offline.html';
 

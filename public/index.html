@@ -332,6 +332,16 @@ body {
 .sbf a { color: rgba(255,255,255,.5); text-decoration: none; }
 .sbf a:hover { color: rgba(255,255,255,.8); }
 
+/* Sidebar credit line: small, quiet, desktop only (the drawer on phones has no room) */
+.sbc {
+  margin-top: auto;
+  padding: 14px 18px 18px;
+  border-top: 1px solid var(--sb-border);
+  font-size: 10px; color: rgba(255,255,255,.62);
+  letter-spacing: .03em; line-height: 1.4;
+  white-space: nowrap;
+}
+
 /* ─── MAIN ───────────────────────────────────────────────────── */
 .ma { margin-left: 260px; flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
 
@@ -797,6 +807,7 @@ body {
 /* ─── MOBILE ─────────────────────────────────────────────────── */
 @media(max-width: 768px) {
   .sidebar { transform: translateX(-100%); box-shadow: none; }
+  .sbc { display: none; }
   .sidebar.open { transform: none; box-shadow: var(--sb-sh); }
   .ma { margin-left: 0; }
   #mbt { display: flex; }
@@ -1033,6 +1044,7 @@ body {
           <button class="ni"    data-p="trade"    onclick="go('trade')">    <span class="nic">🔄</span> Swap Market</button>
         </div>
       </nav>
+      <div class="sbc">Designed and developed by Salah Farghaly</div>
       <div class="sbf">
         <strong>Systo</strong>
         Nextcare Medical Care<br>
