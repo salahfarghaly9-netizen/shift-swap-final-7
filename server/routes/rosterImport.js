@@ -20,16 +20,16 @@ function minutes(t){const [h,m]=t.split(':').map(Number);return h*60+m;}
 function overlap(a,b){const [s,e]=interval(a),[x,y]=interval(b);return s<y&&x<e;}
 async function validate(rows,session){
  const users=await User.find({email:{$in:[...new Set(rows.map(r=>r.email))]},isActive:true,$or:[{role:'manager'},{membership:'approved'}]}).session(session||null);
- const byEmail=new Map(users.map(u=>[u.email,u]));const errors=[],ready=[];let duplicates=0;
+ const byEmail=new Map(users.map(u=>[u.email,u]));const errors=[],ready=[],skippedRows=[];let duplicates=0;
  const existing=await Shift.find({user:{$in:users.map(u=>u._id)}}).session(session||null);
- for(const r of rows){const u=byEmail.get(r.email);if(!u){errors.push({row:r.row,message:`No active account for ${r.email}. Register first.`});continue;}
+ for(const r of rows){const u=byEmail.get(r.email);if(!u){skippedRows.push({row:r.row,officer:r.officer||'',email:r.email,date:r.date,startTime:r.startTime,endTime:r.endTime});continue;}
  const item={...r,user:u._id,department:r.department||u.department};const same=existing.concat(ready).filter(s=>String(s.user)===String(u._id));
  const exact=same.find(s=>new Date(s.date).toISOString().slice(0,10)===r.date&&s.startTime===r.startTime&&s.endTime===r.endTime);
  if(exact){if(exact.type!==item.type||exact.department!==item.department||exact.workMode!==item.workMode)errors.push({row:r.row,message:`Existing shift has different details for ${r.email} on ${r.date}. No overwrite allowed.`});else duplicates++;continue;}
  if(same.some(s=>overlap(s,item))){errors.push({row:r.row,message:`Overlapping shift for ${r.email} on ${r.date}. No overwrite allowed.`});continue;}
  ready.push(item);
  }
- return {rows:ready,errors,duplicates};
+ return {rows:ready,errors,duplicates,skippedRows};
 }
 router.get('/mappings',async(req,res,next)=>{try{res.json({success:true,mappings:await Mapping.find().select('officer email reviewedBy updatedAt').lean()});}catch(e){next(e);}});
 router.delete('/mappings/:id',async(req,res,next)=>{try{await Mapping.deleteOne({_id:req.params.id});res.json({success:true});}catch(e){next(e);}});
@@ -80,10 +80,11 @@ router.post('/preview',upload.single('file'),async(req,res)=>{try{
   if(!errors.length)await checkExistingTeamWeek(p.rosterPeople,existingTeamWeek);
  }
  const warnings=(p.warnings||[]).slice();
+ if(v.skippedRows&&v.skippedRows.length)warnings.unshift(`${v.skippedRows.length} row(s) were skipped because no approved account uses that email. Fix the email or register the person, then import those rows again: `+v.skippedRows.slice(0,12).map(r=>`row ${r.row} ${r.officer||''} <${r.email}>`).join(', ')+(v.skippedRows.length>12?' …':''));
  if(!existingTeamWeek&&p.unmatched.length)warnings.unshift(`${p.unmatched.length} officer(s) in this file have no linked account and will be skipped: ${p.unmatched.slice(0,10).join(', ')}${p.unmatched.length>10?', …':''}. Match the names you want to import below.`);
  if(!p.rows.length&&!errors.length&&!(p.rosterPeople&&p.rosterPeople.length))errors.push({row:1,message:'No working shifts found.'});
  const doc=await RosterImport.create({manager:req.user._id,sheet:p.sheet,existingTeamWeek:existingTeamWeek||undefined,rows:p.rows.map((r,i)=>({...r,sourceIndex:i})),people,errors,duplicates:v.duplicates,off:p.off,rosterPeople:p.rosterPeople||[]});
- res.json({success:true,importId:doc._id,existingTeamWeek,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,headerRow:p.headerRow,ready:v.rows.length,identities:(p.rosterPeople||[]).length,entries:(p.rosterPeople||[]).reduce((n2,x)=>n2+(x.entries||[]).length,0),duplicates:v.duplicates,off:p.off,skipped:p.skipped||0,errors,warnings,codes:p.codes||[],preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
+ res.json({success:true,importId:doc._id,existingTeamWeek,people:p.people,unmatched:p.unmatched,sheets:p.sheets,sheet:p.sheet,format:p.format,headerRow:p.headerRow,ready:v.rows.length,identities:(p.rosterPeople||[]).length,entries:(p.rosterPeople||[]).reduce((n2,x)=>n2+(x.entries||[]).length,0),duplicates:v.duplicates,off:p.off,skipped:p.skipped||0,errors,warnings,skippedRows:v.skippedRows||[],codes:p.codes||[],preview:v.rows.map(r=>({...r,sourceIndex:p.rows.findIndex(x=>x.row===r.row&&x.date===r.date&&x.startTime===r.startTime&&x.email===r.email) ,user:undefined}))});
  }catch(e){res.status(400).json({success:false,message:e.message});}});
 router.post('/:id/commit',async(req,res)=>{
  const session=await mongoose.startSession();let count=0,duplicates=0,identities=0,identityEntries=0;const notices=[];
