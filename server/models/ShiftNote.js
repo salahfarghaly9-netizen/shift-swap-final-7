@@ -9,6 +9,9 @@ const noteItemSchema = new mongoose.Schema({
     content:   String,
     editedAt:  { type: Date, default: Date.now }
   }],
+  /* When it happened, which the person can correct; createdAt stays as when it
+     was written. A note is typed mid-shift on a phone, so this defaults to now. */
+  happenedAt:{ type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });
