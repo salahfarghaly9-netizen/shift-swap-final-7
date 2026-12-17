@@ -886,7 +886,7 @@ else window.addEventListener('load', () => setTimeout(install, 400));
       /* MORE is a plain button that opens a list. It always shows a visible change
          (the caret turns and the items appear), and it is removed entirely if there
          is nothing real left to put under it. */
-      html += '<button type="button" class="ni navmorebtn" id="v3-moretoggle" aria-expanded="false" aria-controls="v3-morelist" style="margin-top:10px;justify-content:space-between;width:100%"><span>More</span><span class="navcaret" aria-hidden="true" style="margin-left:auto;font-size:11px;opacity:.85">\u25B8</span></button>';
+      html += '<button type="button" class="ni navmorebtn" id="v3-moretoggle" aria-expanded="false" aria-controls="v3-morelist" style="margin-top:10px;display:flex;align-items:center;gap:6px;width:100%;background:transparent;border:0;cursor:pointer;color:#c9dce4;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:10px 0 8px;text-align:left"><span>More</span><span class="navcaret" aria-hidden="true" style="margin-left:auto;font-size:11px;opacity:.85">\u25B8</span></button>';
       html += '<div id="v3-morelist" style="display:none">';
       INMORE.forEach(function (x) { html += moreItem(x[0], x[1]); });
       html += '</div>';
