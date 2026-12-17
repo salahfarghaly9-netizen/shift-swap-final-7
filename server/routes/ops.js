@@ -461,4 +461,27 @@ router.get('/statistics', managerOnly, async (req, res, next) => {
   } catch (e) { res.status(409).json({ success: false, message: e.message }); }
 });
 
+/* Removing a test or stray record. A claim or a swap that was made by mistake
+   cannot be undone from the screens, so the manager can delete it here. Only the
+   record goes: shifts are never touched, and the removal is written to the audit. */
+router.delete('/claim/:id', managerOnly, async (req, res, next) => {
+  try {
+    const claim = await Claim.findById(req.params.id);
+    if (!claim) return res.status(404).json({ success: false, message: 'Claim not found.' });
+    await Claim.deleteOne({ _id: claim._id });
+    await Audit.create({ actor: req.user._id, action: 'claim_removed', resource: String(claim._id), before: { status: claim.status, owner: String(claim.owner), claimant: String(claim.claimant) } });
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
+router.delete('/swap/:id', managerOnly, async (req, res, next) => {
+  try {
+    const swap = await Swap.findById(req.params.id);
+    if (!swap) return res.status(404).json({ success: false, message: 'Swap record not found.' });
+    await Swap.deleteOne({ _id: swap._id });
+    await Audit.create({ actor: req.user._id, action: 'swap_record_removed', resource: String(swap._id), before: { status: swap.status, mode: swap.mode } });
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
 module.exports = router;
