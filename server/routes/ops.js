@@ -480,7 +480,13 @@ async function buildReport(dept, from, to) {
       note: (c.from && c.from !== '-' ? c.from + ' -> ' : '') + c.to
     });
   }
-  sheet.sort((a, b) => (a.date === b.date ? String(a.start || '').localeCompare(String(b.start || '')) : (a.date < b.date ? -1 : 1)));
+  /* By date, and within a day the shifts first, then what happened around them. */
+  sheet.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    const aShift = a.start ? 0 : 1, bShift = b.start ? 0 : 1;
+    if (aShift !== bShift) return aShift - bShift;
+    return String(a.start || '').localeCompare(String(b.start || ''));
+  });
 
   return {
     department: dept, from, to,
