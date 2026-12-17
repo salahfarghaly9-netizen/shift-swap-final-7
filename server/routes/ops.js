@@ -570,6 +570,38 @@ router.get('/weekly', managerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+
+/* ---- audit rows: read and prune test debris (manager only) ---- */
+router.get('/audit/list', managerOnly, async (req, res, next) => {
+  try {
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from || '')) ? String(req.query.from) : addDays(cairoToday(), -7);
+    const to = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to || '')) ? String(req.query.to) : cairoToday();
+    const d0 = new Date(from + 'T00:00:00Z');
+    const d1 = new Date(new Date(to + 'T00:00:00Z').getTime() + DAY_MS - 1);
+    const rows = await Audit.find({ createdAt: { $gte: d0, $lte: d1 } }).sort({ createdAt: 1 }).lean();
+    res.json({
+      success: true,
+      rows: rows.map(a => ({
+        id: String(a._id), action: a.action, when: a.createdAt, actor: String(a.actor || ''),
+        user: String((a.after && a.after.user) || (a.before && a.before.user) || ''),
+        name: (a.after && a.after.name) || '',
+        date: ((a.after && a.after.date) || (a.before && a.before.date) || ''),
+        startTime: (a.after && a.after.startTime) || (a.before && a.before.startTime) || '',
+        endTime: (a.after && a.after.endTime) || (a.before && a.before.endTime) || ''
+      }))
+    });
+  } catch (e) { next(e); }
+});
+
+router.post('/audit/delete', managerOnly, async (req, res, next) => {
+  try {
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).filter(x => /^[0-9a-fA-F]{24}$/.test(String(x)));
+    if (!ids.length) return res.status(400).json({ success: false, message: 'No audit rows chosen.' });
+    const r = await Audit.deleteMany({ _id: { $in: ids } });
+    res.json({ success: true, deleted: r.deletedCount });
+  } catch (e) { next(e); }
+});
+
 /* ================= EXPORT AND STATISTICS ================= */
 /* A readable "what changed" for the audit rows that touch one shift. */
 function shiftChangeText(a) {
