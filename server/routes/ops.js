@@ -82,6 +82,11 @@ function departmentOf(req) {
   const q = String(req.query.department || '').trim();
   return req.user.role === 'manager' && q ? q : req.user.department;
 }
+/* Departments were typed by hand over time, so "Precertification" and
+   "precertification" are the same team. Match without case everywhere. */
+function deptMatch(dept) {
+  return new RegExp('^' + String(dept || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
+}
 function slug(s) { return String(s || 'roster').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'roster'; }
 
 /* Is the caller the shift leader for this exact shift window? */
@@ -95,8 +100,9 @@ router.get('/live', async (req, res, next) => {
     const dept = departmentOf(req);
     const today = cairoToday();
     const days = [addDays(today, -1), today];
+    const deptRe = deptMatch(dept);
     const shifts = await Shift.find({
-      department: dept,
+      department: deptRe,
       date: { $in: days.map(d => new Date(d + 'T00:00:00Z')) },
       type: { $nin: ['AnnualLeave', 'SickLeave'] }
     }).sort({ date: 1, startTime: 1 }).lean();
@@ -105,8 +111,8 @@ router.get('/live', async (req, res, next) => {
     const userIds = [...new Set(shifts.map(s => String(s.user)))];
     const people = await User.find({ _id: { $in: userIds } }).select('name role department membership isActive').lean();
     const nameOf = id => (people.find(p => String(p._id) === String(id)) || {}).name || 'Employee';
-    const leaders = await ShiftLeader.find({ department: dept, date: { $in: days } }).lean();
-    const marks = await ShiftMark.find({ department: dept, date: { $in: days } }).lean();
+    const leaders = await ShiftLeader.find({ department: deptRe, date: { $in: days } }).lean();
+    const marks = await ShiftMark.find({ department: deptRe, date: { $in: days } }).lean();
     const me = String(req.user._id);
     const isManager = req.user.role === 'manager';
 
@@ -128,7 +134,7 @@ router.get('/live', async (req, res, next) => {
       };
     });
 
-    const team = await User.find({ department: dept, isActive: true, $or: [{ role: 'manager' }, { membership: 'approved' }] })
+    const team = await User.find({ department: deptRe, isActive: true, $or: [{ role: 'manager' }, { membership: 'approved' }] })
       .select('name role').sort({ name: 1 }).lean();
 
     res.json({
@@ -216,7 +222,8 @@ router.get('/rollup', managerOnly, async (req, res, next) => {
     const monthStart = month + '-01';
     const [my, mm] = month.split('-').map(Number);
     const monthEnd = month + '-' + String(new Date(Date.UTC(my, mm, 0)).getUTCDate()).padStart(2, '0');
-    const marks = await ShiftMark.find({ department: dept, date: { $gte: monthStart, $lte: monthEnd } }).lean();
+    const deptRe = deptMatch(dept);
+    const marks = await ShiftMark.find({ department: deptRe, date: { $gte: monthStart, $lte: monthEnd } }).lean();
     const people = await User.find({ _id: { $in: [...new Set(marks.map(m => String(m.user)))] } }).select('name').lean();
     const nameOf = id => (people.find(p => String(p._id) === String(id)) || {}).name || 'Employee';
 
@@ -228,9 +235,9 @@ router.get('/rollup', managerOnly, async (req, res, next) => {
       else { perPerson[k].lateCount += 1; perPerson[k].lateMinutes += m.minutes || 0; }
     }
 
-    const shifts = await Shift.find({ department: dept, date: new Date(today + 'T00:00:00Z'), type: { $nin: ['AnnualLeave', 'SickLeave'] } }).sort({ startTime: 1 }).lean();
+    const shifts = await Shift.find({ department: deptRe, date: new Date(today + 'T00:00:00Z'), type: { $nin: ['AnnualLeave', 'SickLeave'] } }).sort({ startTime: 1 }).lean();
     const su = await User.find({ _id: { $in: shifts.map(s => String(s.user)) } }).select('name').lean();
-    const leaders = await ShiftLeader.find({ department: dept, date: today }).lean();
+    const leaders = await ShiftLeader.find({ department: deptRe, date: today }).lean();
     const marksToday = marks.filter(m => m.date === today);
     const todayRows = shifts.map(s => {
       const lead = leaders.find(l => l.startTime === s.startTime && l.endTime === s.endTime);
@@ -257,13 +264,23 @@ router.get('/rollup', managerOnly, async (req, res, next) => {
 });
 
 /* ================= EXPORT AND STATISTICS ================= */
+/* A readable "what changed" for the audit rows that touch one shift. */
+function shiftChangeText(a) {
+  const s = a.after && (a.after.startTime ? a.after : (a.before && a.before.startTime ? null : null)) || (a.before && a.before.startTime ? a.before : null);
+  const when = (x) => x && x.startTime ? String(x.date || '').slice(0, 10) + ' ' + x.startTime + '-' + x.endTime : '';
+  if (a.action === 'shift_leader_set' && a.after && a.after.name) return a.after.name + ' on ' + a.after.startTime + '-' + a.after.endTime;
+  if (a.after && a.after.startTime) return when(a.after);
+  if (a.before && a.before.startTime) return when(a.before);
+  if (a.after && a.after.count) return a.after.count + ' shifts';
+  return '-';
+}
 function claimWindow(ms) { return dstr(ms) + '|' + hhmm(ms); }
 function shiftKey(s) { return dateOf(s) + '|' + s.startTime; }
 
 async function buildReport(dept, from, to) {
   const d0 = new Date(from + 'T00:00:00Z');
   const d1 = new Date(to + 'T00:00:00Z');
-  const shifts = await Shift.find({ department: dept, date: { $gte: d0, $lte: d1 } }).sort({ date: 1, startTime: 1 }).lean();
+  const shifts = await Shift.find({ department: deptMatch(dept), date: { $gte: d0, $lte: d1 } }).sort({ date: 1, startTime: 1 }).lean();
   const shiftIds = shifts.map(s => s._id);
   const marks = await ShiftMark.find({ shift: { $in: shiftIds } }).lean();
   const claims = await Claim.find({ status: 'Completed', completedAt: { $gte: d0, $lte: new Date(d1.getTime() + DAY_MS - 1) } }).lean();
@@ -331,7 +348,7 @@ async function buildReport(dept, from, to) {
     changes.push({
       when: a.createdAt, what: AUDIT_LABEL[a.action] || a.action, who: a.actor ? nameOf(a.actor) : 'System',
       from: '-',
-      to: a.action === 'shift_leader_set' && a.after && a.after.name ? a.after.name + ' on ' + a.after.startTime + '-' + a.after.endTime : (a.after && a.after.count ? a.after.count + ' shifts' : '-')
+      to: shiftChangeText(a)
     });
   }
   changes.sort((a, b) => new Date(b.when) - new Date(a.when));
