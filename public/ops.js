@@ -71,6 +71,22 @@
     #pg-live .op-ev{position:relative;padding:0 0 10px}
     #pg-live .op-ev:before{content:'';position:absolute;left:-21px;top:5px;width:9px;height:9px;border-radius:50%;background:#0f766e}
     #pg-live .op-ev.open:before{background:#b91c1c}
+    #pg-incidents .op-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;margin:0 0 12px}
+    #pg-incidents .op-h{font-size:14px;font-weight:800;color:#0f2740;margin:0 0 4px}
+    #pg-incidents .op-s{font-size:12px;color:#64748b;margin:0 0 10px}
+    #pg-incidents .op-meta{font-size:12px;color:#64748b}
+    #pg-incidents .op-tiles{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+    #pg-incidents .op-tile{flex:1 1 140px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px}
+    #pg-incidents .op-tn{font-size:22px;font-weight:800;color:#0f2740;line-height:1.1}
+    #pg-incidents .op-tl{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
+    #pg-incidents table.op-t{width:100%;border-collapse:collapse;font-size:12px}
+    #pg-incidents table.op-t th{text-align:left;color:#64748b;font-size:11px;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #e2e8f0;padding:6px 5px}
+    #pg-incidents table.op-t td{border-bottom:1px solid #f1f5f9;padding:6px 5px;color:#0f2740}
+    #pg-incidents .op-btn{border:1px solid #cbd5e1;background:#fff;color:#0f2740;border-radius:9px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer}
+    #pg-incidents .op-btn.pri{background:#0f766e;border-color:#0f766e;color:#fff}
+    #pg-incidents .op-btn.on{background:#0f2740;border-color:#0f2740;color:#fff}
+    #pg-incidents .op-pill{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;background:#e6f2f1;color:#0f766e}
+    #pg-incidents .op-err{background:#fee2e2;color:#991b1b;border-radius:10px;padding:9px 11px;font-size:12px;font-weight:600;margin:0 0 10px}
   `;
   document.head.appendChild(style);
 
@@ -762,7 +778,9 @@
       '<div class="op-tile"><div class="op-tn">' + t.resolved + '</div><div class="op-tl">Resolved</div></div>' +
       '<div class="op-tile"><div class="op-tn">' + (t.minutes >= 60 ? (Math.round(t.minutes / 6) / 10) + ' h' : t.minutes + ' min') + '</div><div class="op-tl">Total time open</div></div>' +
       '</div>' +
-      '<div style="margin:6px 0 0"><button class="op-btn" onclick="opsWeek(\'prev\')">Previous week</button> <button class="op-btn" onclick="opsWeek(\'this\')">This week</button></div>' +
+      '<div style="margin:6px 0 0">' +
+      '<button class="op-btn" onclick="opsWeek(\'prev\')">Previous week</button> ' +
+      '<button class="op-btn' + (WEEK.to >= new Date().toISOString().slice(0, 10) ? ' on' : '') + '" onclick="opsWeek(\'this\')">This week</button></div>' +
       '</div>';
     html += '<div class="op-card"><div class="op-h">By system</div>' +
       (WEEK.perSystem.length
