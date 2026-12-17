@@ -492,24 +492,18 @@
     const rows = d.roster || [], changes = d.changes || [], st = d.stats || {};
     let html = periodBar();
     html += '<div class="op-card"><div class="op-h">' + E(d.label) + ' · ' + E(d.from) + ' to ' + E(d.to) + '</div>' +
-      '<div class="op-s">File name: <b>' + E(d.fileName) + '</b> · two sheets, Roster and Changes, always both.</div>' +
+      '<div class="op-s">File name: <b>' + E(d.fileName) + '</b> · one sheet: the roster as it stands after every change.</div>' +
       '<div style="font-family:ui-monospace,Menlo,monospace;font-size:12px;font-weight:700;color:#0f2740;margin:0 0 10px">' + E(d.fileName) + '</div>' +
       '<button class="op-btn pri" onclick="opsDownload()">Download the file</button>' +
       '<div class="op-s" style="margin-top:8px">Preview below is exactly what the file holds.</div></div>';
 
-    html += '<div class="op-card"><div class="op-h">Sheet 1 · Roster · ' + rows.length + ' rows</div>' +
-      '<div class="op-s">One row per shift. Source says whether it was imported or came from a mark or a swap.</div><div class="op-scroll"><table class="op-t">' +
-      '<tr><th>Date</th><th>Person</th><th>Start</th><th>End</th><th>Hours</th><th>Type</th><th>Source</th><th>Changed by</th><th>Note</th></tr>' +
-      (rows.length ? rows.map(r => '<tr><td>' + E(r.date) + '</td><td>' + E(r.person) + '</td><td>' + E(r.start) + '</td><td>' + E(r.end) + '</td><td>' + r.hours + '</td><td>' + E(r.type) + '</td><td class="op-src">' + E(r.source) + '</td><td>' + E(r.changedBy) + '</td><td>' + E(r.note) + '</td></tr>').join('')
-        : '<tr><td colspan="9" class="op-empty">No shifts in this period.</td></tr>') +
-      '</table></div><div class="op-s" style="margin-top:8px">' + st.shiftCount + ' shifts · ' + st.totalHoursNow + ' hours in the period.</div></div>';
-
-    html += '<div class="op-card"><div class="op-h">Sheet 2 · Changes · same period</div>' +
-      '<div class="op-s">Every edit made in Systo in that period, newest first.</div><div class="op-scroll"><table class="op-t">' +
-      '<tr><th>When</th><th>What</th><th>Who</th><th>From</th><th>To</th></tr>' +
-      (changes.length ? changes.map(c => '<tr><td>' + E(new Date(c.when).toISOString().slice(0, 16).replace('T', ' ')) + '</td><td>' + E(c.what) + '</td><td>' + E(c.who) + '</td><td>' + E(c.from) + '</td><td>' + E(c.to) + '</td></tr>').join('')
-        : '<tr><td colspan="5" class="op-empty">No changes in this period</td></tr>') +
-      '</table></div>' + (changes.length ? '' : '<div class="op-s" style="margin-top:8px">The Changes sheet still comes out in the file, with that one line.</div>') + '</div>';
+    const all = d.sheet || rows;
+    html += '<div class="op-card"><div class="op-h">One sheet · ' + all.length + ' rows</div>' +
+      '<div class="op-s">The roster as it stands after every change. A row that was changed says what changed it and who did it, in its own columns.</div><div class="op-scroll"><table class="op-t">' +
+      '<tr><th>Date</th><th>Person</th><th>Start</th><th>End</th><th>Hours</th><th>Type / Source</th><th>Changed by</th><th>Note</th></tr>' +
+      (all.length ? all.map(r => '<tr><td>' + E(r.date) + '</td><td>' + E(r.person) + '</td><td>' + E(r.start) + '</td><td>' + E(r.end) + '</td><td>' + r.hours + '</td><td class="op-src">' + E(r.kind) + '</td><td>' + E(r.changedBy) + '</td><td>' + E(r.note) + '</td></tr>').join('')
+        : '<tr><td colspan="8" class="op-empty">No shifts in this period.</td></tr>') +
+      '</table></div><div class="op-s" style="margin-top:8px">' + st.shiftCount + ' shifts · ' + st.totalHoursNow + ' hours in the period · ' + (changes.length || 0) + ' changes made in Systo, each shown on the row it touched.</div></div>';
 
     html += '<div class="op-card"><div class="op-h">Statistics · same period</div>' +
       '<div class="op-s">Hours now against hours imported, per person, plus counts. No score, no ranking, no strike list.</div>' +
