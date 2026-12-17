@@ -14,6 +14,11 @@ const mongoose = require('mongoose');
 const { sendMail, sendMailAttachment, providerInfo } = require('./mailer');
 
 const RUN_AT_HOUR = 2, RUN_AT_MINUTE = 17;   /* Cairo wall clock */
+/* Two collections are left out on purpose. icd10codes is a cache of the public
+   WHO ICD-10 list, rebuilt by the app the first time anyone searches it.
+   googletokens holds Google sign-in tokens, which are re-issued by signing in
+   again and have no business travelling through a mailbox. */
+const EXCLUDE = ['icd10codes', 'googletokens'];
 let timer = null, lastRun = null, running = false, lastDump = null;
 
 /* ---------- Cairo wall clock ---------- */
@@ -48,8 +53,8 @@ function nextRunAt() {
 async function buildDump() {
   const db = mongoose.connection.db;
   if (!db) throw new Error('The database is not connected.');
-  const cols = (await db.listCollections().toArray()).map(c => c.name).sort();
-  const out = { takenAt: new Date().toISOString(), database: db.databaseName, collections: {}, counts: {} };
+  const cols = (await db.listCollections().toArray()).map(c => c.name).sort().filter(n => EXCLUDE.indexOf(n) < 0);
+  const out = { takenAt: new Date().toISOString(), database: db.databaseName, excluded: EXCLUDE, collections: {}, counts: {} };
   let total = 0;
   for (const name of cols) {
     const docs = await db.collection(name).find({}).toArray();
@@ -75,6 +80,8 @@ function bodyText(stamp, info) {
     'It is one gzipped JSON file holding every collection as it stood at ' + info.takenAt + '.',
     'Size: ' + Math.round(info.gz.length / 1024) + ' KB compressed, ' + Math.round(info.jsonBytes / 1024) + ' KB uncompressed.',
     'Collections: ' + Object.keys(info.counts).length + ', documents: ' + info.total + '.',
+    'Left out on purpose: icd10codes (the public WHO ICD-10 list, which the app rebuilds by itself)',
+    'and googletokens (Google sign-in tokens, re-issued by signing in again).',
     '',
     'How to restore it:',
     '1. Save the attachment as systo-' + stamp + '.json.gz.',
