@@ -112,18 +112,35 @@
     ['export', 'Export', '⬇'],
     ['incidents', 'Weekly incidents', '⚠']
   ];
+  function makeNavBtn(p, label, icon) {
+    const b = document.createElement('button');
+    b.className = 'ni';
+    b.setAttribute('data-p', p);
+    b.setAttribute('data-more', p);
+    b.innerHTML = '<span class="nic">' + icon + '</span> ' + label;
+    b.onclick = () => go(p);
+    return b;
+  }
   function placeNav() {
+    /* the live board is the first thing in the menu: the whole team opens it to see
+       who is on shift, so it sits above Dashboard and the More list does not repeat it */
+    const main = document.getElementById('v3-morebox');
+    if (main && !main.querySelector('.ni[data-p="live"]')) {
+      const dash = main.querySelector('.ni[data-p="dash"]');
+      const b = makeNavBtn('live', 'Live board', '🟢');
+      if (dash) main.insertBefore(b, dash); else main.appendChild(b);
+    }
     NAV.forEach(([p, label, icon]) => {
+      if (p === 'live') {
+        const quick = document.getElementById('v3-sbquick');
+        if (quick && !quick.querySelector('.ni[data-p="live"]')) quick.appendChild(makeNavBtn(p, label, icon));
+        return;
+      }
       ['v3-morelist', 'v3-sbquick', 'ne', 'nm'].forEach(boxId => {
         const box = document.getElementById(boxId);
         if (!box || box.querySelector('.ni[data-p="' + p + '"]')) return;
         if (p === 'export' && boxId === 'ne') return; /* export is a manager screen */
-        const b = document.createElement('button');
-        b.className = 'ni';
-        b.setAttribute('data-p', p);
-        b.setAttribute('data-more', p);
-        b.innerHTML = '<span class="nic">' + icon + '</span> ' + label;
-        b.onclick = () => go(p);
+        const b = makeNavBtn(p, label, icon);
         const cov = box.querySelector('.ni[data-p="cover"]');
         if (cov && cov.nextSibling) box.insertBefore(b, cov.nextSibling); else box.appendChild(b);
       });
@@ -198,15 +215,18 @@
   /* The leader is shown as a name. The list of people only appears when the
      manager or the leader asks for it, so a long day of shifts stays readable. */
   function leaderCell(s) {
-    const lead = s.leader ? '<span class="op-pill">' + E(s.leader.name) + '</span>' : '<span class="op-pill mut">No leader set</span>';
+    const lead = s.leader
+      ? '<span class="op-meta">Leader:</span> <span class="op-pill">' + E(s.leader.name) + '</span>'
+      : '<span class="op-pill mut">No leader set</span>';
     if (!s.canMark) return lead;
     if (LEADER_EDIT[s.id]) {
       const opts = (LIVE.team || []).map(u => '<option value="' + E(u.id) + '"' + (s.leader && s.leader.id === u.id ? ' selected' : '') + '>' + E(u.name) + '</option>').join('');
       return lead + ' <select class="op-in" id="lead-' + s.id + '">' + opts + '</select>' +
-        '<button class="op-btn pri" onclick="opsSetLeader(\'' + s.id + '\')">Save</button>' +
+        '<button class="op-btn pri" onclick="opsSetLeader(\'' + s.id + '\')">Save leader</button>' +
         '<button class="op-btn" onclick="opsEditLeader(\'' + s.id + '\')">Cancel</button>';
     }
-    return lead + ' <button class="op-btn" onclick="opsEditLeader(\'' + s.id + '\')">Change</button>';
+    return lead + ' <button class="op-btn pri" style="font-size:12.5px;padding:6px 12px" onclick="opsEditLeader(\'' + s.id + '\')">' +
+      (s.leader ? 'Change leader' : 'Set leader') + '</button>';
   }
 
   /* Incidents on a shift: the whole team reads them, the shift leader and the manager
@@ -758,7 +778,15 @@
     if (on === 'pg-live') loadLive();
     if (on === 'pg-partial') loadPartial();
     if (on === 'pg-export') loadExport();
+    if (on === 'pg-incidents') loadIncidents();
   }, 600);
+
+  /* after signing in the app lands on the dashboard; the team starts on the live
+     board instead, which answers "who is on shift" without a click */
+  setTimeout(() => {
+    const on = (document.querySelector('.pg.on') || {}).id;
+    if (on === 'pg-dash' && typeof window.go === 'function') window.go('live');
+  }, 1100);
   /* ================= WEEKLY INCIDENTS ================= */
   let WEEK = null;
   async function loadIncidents() {
