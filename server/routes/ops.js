@@ -120,7 +120,7 @@ router.get('/live', async (req, res, next) => {
     const me = String(req.user._id);
     const notesOf = (shiftId) => {
       const doc = noteDocs.find(n => String(n.shift) === String(shiftId));
-      return doc ? (doc.notes || []).map(n => ({ id: String(n._id), text: n.content, by: nameOf(n.author), byId: String(n.author), at: n.createdAt, mine: String(n.author) === me })) : [];
+      return doc ? (doc.notes || []).map(n => ({ id: String(n._id), text: n.content, by: nameOf(n.author), byId: String(n.author), at: n.happenedAt || n.createdAt, writtenAt: n.createdAt, mine: String(n.author) === me })) : [];
     };
     const isManager = req.user.role === 'manager';
 
@@ -284,13 +284,19 @@ router.post('/live/note', async (req, res) => {
     }
     const text = String(req.body.text || '').trim().slice(0, 1000);
     if (!text) return res.status(400).json({ success: false, message: 'Write the note first.' });
+    /* The time it happened defaults to now and can be corrected; nothing else is required. */
+    let happened = new Date();
+    if (req.body.at) {
+      const t = new Date(req.body.at);
+      if (!isNaN(t.getTime())) happened = t;
+    }
     let doc = await ShiftNote.findOne({ shift: shift._id });
     if (!doc) doc = new ShiftNote({ shift: shift._id, notes: [] });
-    doc.notes.push({ content: text, author: req.user._id });
+    doc.notes.push({ content: text, author: req.user._id, happenedAt: happened });
     doc.lastUpdated = new Date();
     await doc.save();
     const note = doc.notes[doc.notes.length - 1];
-    res.status(201).json({ success: true, note: { id: String(note._id), text: note.content, by: req.user.name, at: note.createdAt, mine: true } });
+    res.status(201).json({ success: true, note: { id: String(note._id), text: note.content, by: req.user.name, at: note.happenedAt, mine: true } });
   } catch (e) { res.status(409).json({ success: false, message: e.message }); }
 });
 
@@ -388,7 +394,7 @@ async function buildReport(dept, from, to) {
     /* Handover notes ride on the same row, one line, so the table keeps one shape. */
     const doc = noteDocs.find(n => String(n.shift) === String(s._id));
     if (doc && (doc.notes || []).length) {
-      const line = doc.notes.map(n => new Date(n.createdAt).toISOString().slice(11, 16) + ' ' + nameOf(n.author) + ': ' + n.content).join(' ; ');
+      const line = doc.notes.map(n => new Date(n.happenedAt || n.createdAt).toISOString().slice(11, 16) + ' ' + nameOf(n.author) + ': ' + n.content).join(' ; ');
       note = (note === 'original roster' ? '' : note + ' | ') + line;
       if (source === 'Imported') { changedBy = nameOf(doc.notes[0].author); }
     }
