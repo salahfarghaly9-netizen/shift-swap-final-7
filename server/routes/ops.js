@@ -617,7 +617,15 @@ async function buildReport(dept, from, to) {
   });
   noteDocs.forEach(n => (n.notes || []).forEach(x => ids.add(String(x.author))));
   const users = await User.find({ _id: { $in: [...ids] } }).select('name').lean();
-  const nameOf = id => (users.find(u => String(u._id) === String(id)) || {}).name || 'Employee';
+  /* A change row can outlive the account it touched. Say so plainly instead of
+     printing a generic "Employee" that reads like a bug. */
+  const nameOf = id => {
+    const u = users.find(x => String(x._id) === String(id));
+    if (u && u.name) return u.name;
+    const raw = String(id == null ? '' : id);
+    if (!raw) return '-';
+    return /^[0-9a-fA-F]{24}$/.test(raw) ? 'removed account' : raw;
+  };
 
   const takeByKey = {}, giveByKey = {};
   for (const c of claims) {
