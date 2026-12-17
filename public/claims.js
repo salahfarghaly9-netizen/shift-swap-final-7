@@ -64,16 +64,21 @@
   const anchor = document.getElementById('pg-swaps') || document.getElementById('pg-dash');
   if (anchor) anchor.parentElement.appendChild(page);
 
-  const navBtn = document.createElement('button');
-  navBtn.className = 'ni';
-  navBtn.setAttribute('data-p', 'demo-partial');
-  navBtn.innerHTML = '<span class="nic">🧪</span> Partial swaps <span class="dp-pill">DEMO</span>';
-  navBtn.onclick = () => go('demo-partial');
-  const empNav = document.getElementById('ne');
-  if (empNav) {
-    const cov = empNav.querySelector('.ni[data-p="cover"]');
-    if (cov && cov.nextSibling) empNav.insertBefore(navBtn, cov.nextSibling); else empNav.appendChild(navBtn);
+  function placeNav(id) {
+    const box = document.getElementById(id);
+    if (!box || box.querySelector('.ni[data-p="demo-partial"]')) return;
+    const b = document.createElement('button');
+    b.className = 'ni';
+    b.setAttribute('data-p', 'demo-partial');
+    b.setAttribute('data-more', 'demo-partial');
+    b.innerHTML = '<span class="nic">🧪</span> Partial swaps <span class="dp-pill">DEMO</span>';
+    b.onclick = () => go('demo-partial');
+    const cov = box.querySelector('.ni[data-p="cover"]');
+    if (cov && cov.nextSibling) box.insertBefore(b, cov.nextSibling); else box.appendChild(b);
   }
+  ['v3-morebox', 'v3-sbquick', 'ne'].forEach(placeNav);
+  setTimeout(() => ['v3-morebox', 'v3-sbquick'].forEach(placeNav), 700);
+  setTimeout(() => ['v3-morebox', 'v3-sbquick'].forEach(placeNav), 2200);
   try { if (typeof TITLES === 'object' && TITLES) TITLES['demo-partial'] = 'Partial swaps (demo)'; } catch (_) {}
 
   /* ---------- helpers ---------- */
