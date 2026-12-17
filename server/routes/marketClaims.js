@@ -92,17 +92,15 @@ async function fitProblem(offer, claimantShiftId, takeStart, takeEnd, giveStart,
   const keptClaimant = [];
   if (cStart < giveStart) keptClaimant.push([cStart, giveStart]);
   if (giveEnd < cEnd) keptClaimant.push([giveEnd, cEnd]);
-  const ownerDays = [...new Set([dstr(giveStart)])];
-  const claimantDays = [...new Set([dstr(takeStart)])];
-  const ownerOther = await dayRanges(offer.owner, ownerDays[0], [os._id], session);
-  const claimantOther = await dayRanges(reqUserOf(claimantShiftId, cs), claimantDays[0], [cs._id], session);
+  const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
+  const ownerOther = await dayRanges(offer.owner, dayOf(giveStart), [os._id], session);
+  const claimantOther = await dayRanges(cs.user, dayOf(takeStart), [cs._id], session);
   const ownerClash = keptOwner.some(r => hitWindow(r, [giveStart, giveEnd])) || ownerOther.some(r => hitWindow(r, [giveStart, giveEnd]));
   if (ownerClash) return 'The hours given back, ' + hhmm(giveStart) + '-' + hhmm(giveEnd) + ', land on hours the other person already works. Choose hours that fit around their shift.';
   const claimantClash = keptClaimant.some(r => hitWindow(r, [takeStart, takeEnd])) || claimantOther.some(r => hitWindow(r, [takeStart, takeEnd]));
   if (claimantClash) return 'The hours you take, ' + hhmm(takeStart) + '-' + hhmm(takeEnd) + ', overlap the rest of your own shift. Pick hours that fit around it.';
   return null;
 }
-function reqUserOf(_id, shift) { return shift.user; }
 
 /* ---- read ---- */
 router.get('/offer/:offerId', async (req, res, next) => {
