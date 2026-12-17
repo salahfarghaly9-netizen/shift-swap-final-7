@@ -192,6 +192,11 @@
       if (draft) draft[f] = el.value;
       paint();
     });
+    body.querySelectorAll('[data-cf]').forEach(el => el.onchange = () => {
+      const f = el.getAttribute('data-cf');
+      if (draft) draft[f] = el.value;
+      paint();
+    });
     body.querySelectorAll('[data-claim]').forEach(b => b.onclick = () => {
       const w = remaining()[0];
       const c = {
