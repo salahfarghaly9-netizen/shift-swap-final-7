@@ -1,0 +1,447 @@
+/* ops.js - the live board, lateness and no-show marks, the manager roll-up,
+   the Excel export with a period, and the statistics panel.
+
+   Rules this file keeps:
+   - A mark can only be set by the shift leader of that exact shift, or a manager.
+   - A mark is never returned to the person who was marked.
+   - The export always carries every shift in the period and always two sheets.
+     If nothing changed, the Changes sheet still comes out with one line. */
+const express   = require('express');
+const mongoose  = require('mongoose');
+const ExcelJS   = require('exceljs');
+const Shift     = require('../models/Shift');
+const User      = require('../models/User');
+const Audit     = require('../models/ScheduleAudit');
+const RosterImport = require('../models/RosterImport');
+const Offer     = require('../models/MarketOffer');
+const Claim     = require('../models/MarketClaim');
+const Swap      = require('../models/SwapRequest');
+const { ShiftLeader, ShiftMark } = require('../models/LiveBoard');
+const { protect, managerOnly } = require('../middleware/auth');
+const { cairoStart, notify } = require('../services/notificationService');
+
+const router = express.Router();
+router.use(protect);
+
+const DAY_MS = 86400000;
+const NO_HOURS = ['AnnualLeave', 'SickLeave', 'Training'];
+
+/* ---------- Cairo wall-clock helpers ---------- */
+function cairoToday() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return p.year + '-' + p.month + '-' + p.day;
+}
+function addDays(dstr, n) {
+  const d = new Date(dstr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function weekStartOf(dstr) {
+  const d = new Date(dstr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+  return d.toISOString().slice(0, 10);
+}
+function dateOf(s) { return new Date(s.date).toISOString().slice(0, 10); }
+function hoursOf(s) {
+  if (NO_HOURS.includes(s.type)) return 0;
+  const [sh, sm] = String(s.startTime).split(':').map(Number);
+  const [eh, em] = String(s.endTime).split(':').map(Number);
+  let d = (eh * 60 + em) - (sh * 60 + sm);
+  if (d < 0) d += 1440;
+  return Math.round(d / 60 * 10) / 10;
+}
+/* Real instants for a roster shift: the roster stores Cairo wall clock. */
+function realWindow(dateStr, startTime, endTime) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  const s = +cairoStart({ date: d, startTime });
+  let e = +cairoStart({ date: d, endTime });
+  if (e <= s) e += DAY_MS;
+  return [s, e];
+}
+function hhmm(ms) { return new Date(ms).toISOString().slice(11, 16); }
+function dstr(ms) { return new Date(ms).toISOString().slice(0, 10); }
+function fmtMinutes(m) { return m >= 60 ? (m / 60) + ' h' : m + ' min'; }
+
+function periodOf(q) {
+  const today = cairoToday();
+  const thisWeek = weekStartOf(today);
+  if (q.period === 'last_week') return { from: addDays(thisWeek, -7), to: addDays(thisWeek, -1), label: 'Last week' };
+  if (q.period === 'custom') {
+    const from = String(q.from || ''), to = String(q.to || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error('Pick a from date and a to date.');
+    if (to < from) throw new Error('The "to" date must be on or after the "from" date.');
+    const span = (new Date(to + 'T00:00:00Z') - new Date(from + 'T00:00:00Z')) / DAY_MS;
+    if (span > 62) throw new Error('Pick a range of 9 weeks or less.');
+    return { from, to, label: from + ' to ' + to };
+  }
+  return { from: thisWeek, to: addDays(thisWeek, 6), label: 'This week' };
+}
+function departmentOf(req) {
+  const q = String(req.query.department || '').trim();
+  return req.user.role === 'manager' && q ? q : req.user.department;
+}
+function slug(s) { return String(s || 'roster').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'roster'; }
+
+/* Is the caller the shift leader for this exact shift window? */
+async function leaderFor(dept, dateStr, startTime, endTime) {
+  return ShiftLeader.findOne({ department: dept, date: dateStr, startTime, endTime }).lean();
+}
+
+/* ================= LIVE BOARD ================= */
+router.get('/live', async (req, res, next) => {
+  try {
+    const dept = departmentOf(req);
+    const today = cairoToday();
+    const days = [addDays(today, -1), today];
+    const shifts = await Shift.find({
+      department: dept,
+      date: { $in: days.map(d => new Date(d + 'T00:00:00Z')) },
+      type: { $nin: ['AnnualLeave', 'SickLeave'] }
+    }).sort({ date: 1, startTime: 1 }).lean();
+
+    const now = Date.now();
+    const userIds = [...new Set(shifts.map(s => String(s.user)))];
+    const people = await User.find({ _id: { $in: userIds } }).select('name role department membership isActive').lean();
+    const nameOf = id => (people.find(p => String(p._id) === String(id)) || {}).name || 'Employee';
+    const leaders = await ShiftLeader.find({ department: dept, date: { $in: days } }).lean();
+    const marks = await ShiftMark.find({ department: dept, date: { $in: days } }).lean();
+    const me = String(req.user._id);
+    const isManager = req.user.role === 'manager';
+
+    const rows = shifts.map(s => {
+      const dateStr = dateOf(s);
+      const [start, end] = realWindow(dateStr, s.startTime, s.endTime);
+      const lead = leaders.find(l => l.date === dateStr && l.startTime === s.startTime && l.endTime === s.endTime) || null;
+      const canMark = isManager || (lead && String(lead.user) === me);
+      const mark = marks.find(m => String(m.shift) === String(s._id)) || null;
+      const mine = String(s.user) === me;
+      return {
+        id: String(s._id), date: dateStr, name: nameOf(s.user), userId: String(s.user),
+        startTime: s.startTime, endTime: s.endTime, hours: hoursOf(s), type: s.type, status: s.status,
+        start, end, onNow: start <= now && now < end, upcoming: start > now, ended: end <= now,
+        leader: lead ? { id: String(lead.user), name: nameOf(lead.user) } : null,
+        canMark: !!canMark, mine,
+        /* the mark is only ever included for the leader of that shift and managers */
+        mark: canMark && mark ? { id: String(mark._id), kind: mark.kind, minutes: mark.minutes, note: mark.note || '', by: nameOf(mark.markedBy), at: mark.markedAt } : null
+      };
+    });
+
+    const team = await User.find({ department: dept, isActive: true, $or: [{ role: 'manager' }, { membership: 'approved' }] })
+      .select('name role').sort({ name: 1 }).lean();
+
+    res.json({
+      success: true, department: dept, today, now: new Date(now).toISOString(),
+      isManager, me: { id: me, name: req.user.name },
+      shifts: rows,
+      team: team.map(u => ({ id: String(u._id), name: u.name, role: u.role }))
+    });
+  } catch (e) { next(e); }
+});
+
+/* Set or change the shift leader. The manager can do it on any shift; a leader
+   can hand their own shift over. */
+router.post('/live/leader', async (req, res, next) => {
+  try {
+    const shift = await Shift.findById(req.body.shiftId);
+    if (!shift) return res.status(404).json({ success: false, message: 'Shift not found.' });
+    const dateStr = dateOf(shift);
+    const lead = await leaderFor(shift.department, dateStr, shift.startTime, shift.endTime);
+    const isManager = req.user.role === 'manager';
+    const isLeader = lead && String(lead.user) === String(req.user._id);
+    if (!isManager && !isLeader) return res.status(403).json({ success: false, message: 'Only the manager or the current shift leader can change this.' });
+    const person = await User.findById(req.body.userId).select('name department isActive membership role').lean();
+    if (!person || !person.isActive) return res.status(400).json({ success: false, message: 'Choose an active member of the team.' });
+    if (String(person.department).toLowerCase() !== String(shift.department).toLowerCase()) return res.status(400).json({ success: false, message: 'The shift leader must be in the same department.' });
+    if (person.role !== 'manager' && person.membership !== 'approved') return res.status(400).json({ success: false, message: 'That account is not approved yet.' });
+    await ShiftLeader.findOneAndUpdate(
+      { department: shift.department, date: dateStr, startTime: shift.startTime, endTime: shift.endTime },
+      { $set: { user: person._id, setBy: req.user._id } },
+      { upsert: true, new: true }
+    );
+    await Audit.create({ actor: req.user._id, action: 'shift_leader_set', resource: String(shift._id), after: { person: String(person._id), name: person.name, date: dateStr, startTime: shift.startTime, endTime: shift.endTime } });
+    res.json({ success: true, leader: { id: String(person._id), name: person.name } });
+  } catch (e) { res.status(409).json({ success: false, message: e.message }); }
+});
+
+/* Mark lateness or a no-show. Leader of that shift or manager only. */
+router.post('/live/mark', async (req, res, next) => {
+  try {
+    const shift = await Shift.findById(req.body.shiftId);
+    if (!shift) return res.status(404).json({ success: false, message: 'Shift not found.' });
+    const dateStr = dateOf(shift);
+    const isManager = req.user.role === 'manager';
+    const lead = await leaderFor(shift.department, dateStr, shift.startTime, shift.endTime);
+    if (!isManager && !(lead && String(lead.user) === String(req.user._id))) {
+      return res.status(403).json({ success: false, message: 'Only the shift leader of this shift or the manager can mark it.' });
+    }
+    const kind = req.body.kind === 'noshow' ? 'noshow' : 'late';
+    let minutes = 0;
+    if (kind === 'late') {
+      minutes = Number(req.body.minutes);
+      if (!Number.isFinite(minutes) || minutes < 5 || minutes > 720) return res.status(400).json({ success: false, message: 'Pick how late: 15 minutes up to 12 hours.' });
+      minutes = Math.round(minutes);
+    }
+    const note = String(req.body.note || '').slice(0, 200);
+    const mark = await ShiftMark.findOneAndUpdate(
+      { shift: shift._id },
+      { $set: { user: shift.user, department: shift.department, date: dateStr, startTime: shift.startTime, endTime: shift.endTime, kind, minutes, note, markedBy: req.user._id, markedAt: new Date() } },
+      { upsert: true, new: true }
+    );
+    await Audit.create({ actor: req.user._id, action: kind === 'noshow' ? 'mark_noshow' : 'mark_late', resource: String(shift._id), after: { kind, minutes, person: String(shift.user), date: dateStr, startTime: shift.startTime, endTime: shift.endTime } });
+    res.json({ success: true, mark: { id: String(mark._id), kind: mark.kind, minutes: mark.minutes, note: mark.note } });
+  } catch (e) { res.status(409).json({ success: false, message: e.message }); }
+});
+
+router.delete('/live/mark/:id', async (req, res, next) => {
+  try {
+    const mark = await ShiftMark.findById(req.params.id);
+    if (!mark) return res.status(404).json({ success: false, message: 'Mark not found.' });
+    const isManager = req.user.role === 'manager';
+    const lead = await leaderFor(mark.department, mark.date, mark.startTime, mark.endTime);
+    if (!isManager && !(lead && String(lead.user) === String(req.user._id))) return res.status(403).json({ success: false, message: 'Only the shift leader or the manager can undo this.' });
+    await ShiftMark.deleteOne({ _id: mark._id });
+    await Audit.create({ actor: req.user._id, action: 'mark_undone', resource: String(mark.shift), after: { kind: mark.kind, minutes: mark.minutes, person: String(mark.user) } });
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
+/* Manager roll-up: today, and per person for the month. Counts only. */
+router.get('/rollup', managerOnly, async (req, res, next) => {
+  try {
+    const dept = departmentOf(req);
+    const today = cairoToday();
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : today.slice(0, 7);
+    const monthStart = month + '-01';
+    const [my, mm] = month.split('-').map(Number);
+    const monthEnd = month + '-' + String(new Date(Date.UTC(my, mm, 0)).getUTCDate()).padStart(2, '0');
+    const marks = await ShiftMark.find({ department: dept, date: { $gte: monthStart, $lte: monthEnd } }).lean();
+    const people = await User.find({ _id: { $in: [...new Set(marks.map(m => String(m.user)))] } }).select('name').lean();
+    const nameOf = id => (people.find(p => String(p._id) === String(id)) || {}).name || 'Employee';
+
+    const perPerson = {};
+    for (const m of marks) {
+      const k = String(m.user);
+      perPerson[k] = perPerson[k] || { id: k, name: nameOf(k), lateCount: 0, lateMinutes: 0, noshowCount: 0 };
+      if (m.kind === 'noshow') perPerson[k].noshowCount += 1;
+      else { perPerson[k].lateCount += 1; perPerson[k].lateMinutes += m.minutes || 0; }
+    }
+
+    const shifts = await Shift.find({ department: dept, date: new Date(today + 'T00:00:00Z'), type: { $nin: ['AnnualLeave', 'SickLeave'] } }).sort({ startTime: 1 }).lean();
+    const su = await User.find({ _id: { $in: shifts.map(s => String(s.user)) } }).select('name').lean();
+    const leaders = await ShiftLeader.find({ department: dept, date: today }).lean();
+    const marksToday = marks.filter(m => m.date === today);
+    const todayRows = shifts.map(s => {
+      const lead = leaders.find(l => l.startTime === s.startTime && l.endTime === s.endTime);
+      const mark = marksToday.find(m => String(m.shift) === String(s._id));
+      return {
+        id: String(s._id), name: (su.find(u => String(u._id) === String(s.user)) || {}).name || 'Employee',
+        startTime: s.startTime, endTime: s.endTime, type: s.type, hours: hoursOf(s),
+        leader: lead ? ((su.find(u => String(u._id) === String(lead.user)) || {}).name || 'Team member') : null,
+        mark: mark ? { kind: mark.kind, minutes: mark.minutes } : null
+      };
+    });
+
+    const lateToday = todayRows.filter(r => r.mark && r.mark.kind === 'late');
+    const noshowToday = todayRows.filter(r => r.mark && r.mark.kind === 'noshow');
+
+    res.json({
+      success: true, department: dept, today, month,
+      lateToday, noshowToday,
+      people: Object.values(perPerson).sort((a, b) => b.lateCount + b.noshowCount - (a.lateCount + a.noshowCount) || a.name.localeCompare(b.name)),
+      shiftsToday: todayRows,
+      totals: { lateToday: lateToday.length, noshowToday: noshowToday.length, lateMonth: marks.filter(m => m.kind === 'late').length, noshowMonth: marks.filter(m => m.kind === 'noshow').length }
+    });
+  } catch (e) { next(e); }
+});
+
+/* ================= EXPORT AND STATISTICS ================= */
+function claimWindow(ms) { return dstr(ms) + '|' + hhmm(ms); }
+function shiftKey(s) { return dateOf(s) + '|' + s.startTime; }
+
+async function buildReport(dept, from, to) {
+  const d0 = new Date(from + 'T00:00:00Z');
+  const d1 = new Date(to + 'T00:00:00Z');
+  const shifts = await Shift.find({ department: dept, date: { $gte: d0, $lte: d1 } }).sort({ date: 1, startTime: 1 }).lean();
+  const shiftIds = shifts.map(s => s._id);
+  const marks = await ShiftMark.find({ shift: { $in: shiftIds } }).lean();
+  const claims = await Claim.find({ status: 'Completed', completedAt: { $gte: d0, $lte: new Date(d1.getTime() + DAY_MS - 1) } }).lean();
+  const swaps = await Swap.find({ status: 'Completed', mode: 'Exchange', updatedAt: { $gte: d0, $lte: new Date(d1.getTime() + DAY_MS - 1) } }).lean();
+  const audits = await Audit.find({ createdAt: { $gte: d0, $lte: new Date(d1.getTime() + DAY_MS - 1) }, action: { $in: ['roster_published', 'shift_created', 'shift_updated', 'shift_deleted', 'market_exchange_approved', 'team_week_published', 'shift_leader_set'] } }).sort({ createdAt: -1 }).lean();
+
+  const ids = new Set();
+  shifts.forEach(s => ids.add(String(s.user)));
+  marks.forEach(m => ids.add(String(m.markedBy)));
+  claims.forEach(c => { ids.add(String(c.owner)); ids.add(String(c.claimant)); });
+  audits.forEach(a => a.actor && ids.add(String(a.actor)));
+  const users = await User.find({ _id: { $in: [...ids] } }).select('name').lean();
+  const nameOf = id => (users.find(u => String(u._id) === String(id)) || {}).name || 'Employee';
+
+  const takeByKey = {}, giveByKey = {};
+  for (const c of claims) {
+    takeByKey[claimWindow(c.takeStart)] = { claim: c, other: nameOf(c.owner), user: String(c.claimant) };
+    giveByKey[claimWindow(c.giveStart)] = { claim: c, other: nameOf(c.claimant), user: String(c.owner) };
+  }
+  const swapShifts = new Set();
+  for (const w of swaps) { if (w.requesterShift) swapShifts.add(String(w.requesterShift)); if (w.acceptorShift) swapShifts.add(String(w.acceptorShift)); }
+
+  const roster = shifts.map(s => {
+    const mark = marks.find(m => String(m.shift) === String(s._id));
+    const key = shiftKey(s);
+    let source = 'Imported', changedBy = '-', note = 'original roster';
+    if (mark) {
+      source = mark.kind === 'noshow' ? 'No-show' : 'Lateness mark';
+      changedBy = nameOf(mark.markedBy);
+      note = mark.kind === 'noshow' ? 'did not come' : 'arrived ' + fmtMinutes(mark.minutes) + ' late' + (mark.note ? ' - ' + mark.note : '');
+    } else if (takeByKey[key] && takeByKey[key].user === String(s.user)) {
+      source = 'Partial swap'; changedBy = 'both confirmed'; note = 'slice from ' + takeByKey[key].other;
+    } else if (giveByKey[key] && giveByKey[key].user === String(s.user)) {
+      source = 'Swap back'; changedBy = 'both confirmed'; note = 'hours given back to ' + giveByKey[key].other;
+    } else if (swapShifts.has(String(s._id))) {
+      source = 'Swap'; changedBy = 'both confirmed'; note = 'exchanged hours';
+    }
+    return {
+      date: dateOf(s), person: nameOf(s.user), start: s.startTime, end: s.endTime,
+      hours: hoursOf(s), type: s.type, source, changedBy, note, userId: String(s.user)
+    };
+  });
+
+  const AUDIT_LABEL = {
+    roster_published: 'Roster import', shift_created: 'Shift added', shift_updated: 'Shift edited',
+    shift_deleted: 'Shift removed', market_exchange_approved: 'Swap completed',
+    team_week_published: 'Roster week published', shift_leader_set: 'Shift leader set'
+  };
+  const changes = [];
+  for (const m of marks) {
+    changes.push({
+      when: m.markedAt, what: m.kind === 'noshow' ? 'No-show' : 'Lateness mark', who: nameOf(m.markedBy),
+      from: '-', to: m.kind === 'noshow' ? 'did not come' : fmtMinutes(m.minutes) + ' late'
+    });
+  }
+  for (const c of claims) {
+    changes.push({
+      when: c.completedAt, what: 'Partial swap', who: nameOf(c.owner) + ' + ' + nameOf(c.claimant),
+      from: nameOf(c.owner) + ' ' + hhmm(c.takeStart) + '-' + hhmm(c.takeEnd),
+      to: nameOf(c.claimant) + ' gave ' + hhmm(c.giveStart) + '-' + hhmm(c.giveEnd)
+    });
+  }
+  for (const a of audits) {
+    if (a.action === 'market_claim_completed') continue;
+    changes.push({
+      when: a.createdAt, what: AUDIT_LABEL[a.action] || a.action, who: a.actor ? nameOf(a.actor) : 'System',
+      from: '-',
+      to: a.action === 'shift_leader_set' && a.after && a.after.name ? a.after.name + ' on ' + a.after.startTime + '-' + a.after.endTime : (a.after && a.after.count ? a.after.count + ' shifts' : '-')
+    });
+  }
+  changes.sort((a, b) => new Date(b.when) - new Date(a.when));
+
+  /* hours imported: from the newest committed roster import that covers this period */
+  const imports = await RosterImport.find({ committedAt: { $ne: null }, undoneAt: null }).sort({ committedAt: -1 }).limit(10).lean();
+  const imported = {};
+  let importedFrom = null;
+  for (const imp of imports) {
+    const rows = (imp.rows || []).filter(r => {
+      const d = new Date(r.date).toISOString().slice(0, 10);
+      return d >= from && d <= to;
+    });
+    if (!rows.length) continue;
+    for (const r of rows) {
+      const k = String(r.user);
+      imported[k] = (imported[k] || 0) + hoursOf({ type: r.type, startTime: r.startTime, endTime: r.endTime });
+    }
+    importedFrom = imp.committedAt;
+    break;
+  }
+
+  const hoursNow = {};
+  for (const r of roster) hoursNow[r.userId] = Math.round(((hoursNow[r.userId] || 0) + r.hours) * 10) / 10;
+  const names = {};
+  for (const r of roster) names[r.userId] = r.person;
+  const people = Object.keys(hoursNow).sort((a, b) => names[a].localeCompare(names[b])).map(id => ({
+    id, name: names[id], hoursNow: hoursNow[id],
+    hoursImported: imported[id] === undefined ? null : Math.round(imported[id] * 10) / 10,
+    difference: imported[id] === undefined ? null : Math.round((hoursNow[id] - imported[id]) * 10) / 10
+  }));
+
+  return {
+    department: dept, from, to,
+    roster, changes,
+    stats: {
+      people,
+      importedFrom,
+      swaps: claims.length,
+      lateCount: marks.filter(m => m.kind === 'late').length,
+      lateMinutes: marks.filter(m => m.kind === 'late').reduce((n, m) => n + (m.minutes || 0), 0),
+      noshowCount: marks.filter(m => m.kind === 'noshow').length,
+      totalHoursNow: Math.round(roster.reduce((n, r) => n + r.hours, 0) * 10) / 10,
+      shiftCount: roster.length
+    }
+  };
+}
+
+router.get('/export/preview', managerOnly, async (req, res, next) => {
+  try {
+    const p = periodOf(req.query);
+    const report = await buildReport(departmentOf(req), p.from, p.to);
+    res.json({ success: true, ...report, label: p.label, fileName: 'systo_' + slug(report.department) + '_' + p.from + '_to_' + p.to + '.xlsx' });
+  } catch (e) { res.status(409).json({ success: false, message: e.message }); }
+});
+
+router.get('/export', managerOnly, async (req, res, next) => {
+  try {
+    const p = periodOf(req.query);
+    const report = await buildReport(departmentOf(req), p.from, p.to);
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Systo';
+    wb.created = new Date();
+
+    const s1 = wb.addWorksheet('Roster');
+    s1.columns = [
+      { header: 'Date', key: 'date', width: 12 }, { header: 'Person', key: 'person', width: 24 },
+      { header: 'Start', key: 'start', width: 8 }, { header: 'End', key: 'end', width: 8 },
+      { header: 'Hours', key: 'hours', width: 8 }, { header: 'Type', key: 'type', width: 12 },
+      { header: 'Source', key: 'source', width: 15 }, { header: 'Changed by', key: 'changedBy', width: 22 },
+      { header: 'Note', key: 'note', width: 34 }
+    ];
+    s1.getRow(1).font = { bold: true };
+    s1.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF3F6' } };
+    if (report.roster.length) report.roster.forEach(r => s1.addRow(r));
+    else s1.addRow({ date: '-', person: 'No shifts in this period', source: '-', changedBy: '-', note: '-' });
+    s1.addRow([]);
+    s1.addRow({ date: 'Total', hours: report.stats.totalHoursNow, note: report.stats.shiftCount + ' shifts · ' + report.department + ' · ' + report.from + ' to ' + report.to });
+
+    const s2 = wb.addWorksheet('Changes');
+    s2.columns = [
+      { header: 'When', key: 'when', width: 18 }, { header: 'What', key: 'what', width: 20 },
+      { header: 'Who', key: 'who', width: 26 }, { header: 'From', key: 'from', width: 28 },
+      { header: 'To', key: 'to', width: 34 }
+    ];
+    s2.getRow(1).font = { bold: true };
+    s2.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF3F6' } };
+    if (report.changes.length) {
+      report.changes.forEach(c => s2.addRow({ when: new Date(c.when).toISOString().slice(0, 16).replace('T', ' '), what: c.what, who: c.who, from: c.from, to: c.to }));
+    } else {
+      s2.addRow({ when: '-', what: 'No changes in this period', who: '-', from: '-', to: '-' });
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    const name = 'systo_' + slug(report.department) + '_' + p.from + '_to_' + p.to + '.xlsx';
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': 'attachment; filename="' + name + '"',
+      'Cache-Control': 'no-store'
+    });
+    res.send(Buffer.from(buf));
+  } catch (e) { res.status(409).json({ success: false, message: e.message }); }
+});
+
+router.get('/statistics', managerOnly, async (req, res, next) => {
+  try {
+    const p = periodOf(req.query);
+    const report = await buildReport(departmentOf(req), p.from, p.to);
+    res.json({ success: true, department: report.department, from: report.from, to: report.to, label: p.label, stats: report.stats });
+  } catch (e) { res.status(409).json({ success: false, message: e.message }); }
+});
+
+module.exports = router;
