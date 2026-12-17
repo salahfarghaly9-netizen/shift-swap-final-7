@@ -126,6 +126,13 @@
     } catch (e) { toast('error', e.message); }
   }
 
+  /* The roster is the real schedule; accounts are what Systo can actually ask. */
+  function rosterLine(r) {
+    if (!r || !r.onShift) return 'The team roster shows nobody working that time either.';
+    return 'The roster shows ' + r.onShift + (r.onShift === 1 ? ' person' : ' people') + ' working that time' +
+      (r.linked ? '.' : ', but none of them has an approved account yet.');
+  }
+
   function paintResults() {
     const out = document.getElementById('cover-out');
     if (!DATA) { out.innerHTML = ''; return; }
@@ -172,8 +179,18 @@
         (open.length ? '<button class="btn bp" id="cover-ask" style="width:100%;margin-top:12px" disabled>Choose who to ask</button>' +
           '<p class="cv-note">They get one notification each and can accept from Swap Requests. The first yes goes to the manager for approval, and the other asks close automatically.</p>' : '') +
         '</section>'
-      : '<section class="card" style="padding:18px"><p style="font-size:14px;font-weight:700;margin:0 0 6px">Nobody is free for this shift</p>' +
-        '<p class="cv-note" style="margin:0">Everyone checked is either working, on leave, or would not get enough rest. You can still post it to the Swap Market so the whole team sees it.</p></section>';
+      : (DATA.checked === 0
+        ? '<section class="card" style="padding:18px">' +
+            '<p style="font-size:14px;font-weight:700;margin:0 0 6px">No colleague has an approved account yet</p>' +
+            '<p class="cv-note" style="margin:0 0 8px">Systo compared 0 colleagues, so it has nobody to suggest. ' + rosterLine(DATA.roster) + '</p>' +
+            '<p class="cv-note" style="margin:0 0 10px">Link roster names to accounts in Team, or have staff register and you approve them.</p>' +
+            '<button class="btn" type="button" onclick="go(\'team\')">Open Team</button>' +
+          '</section>'
+        : '<section class="card" style="padding:18px">' +
+            '<p style="font-size:14px;font-weight:700;margin:0 0 6px">Nobody is free for this shift</p>' +
+            '<p class="cv-note" style="margin:0 0 8px">Compared ' + DATA.checked + (DATA.checked === 1 ? ' colleague' : ' colleagues') + ': everyone is working, on leave, or short of rest. ' + rosterLine(DATA.roster) + '</p>' +
+            '<p class="cv-note" style="margin:0">You can still post it to the Swap Market so the whole team sees it.</p>' +
+          '</section>');
 
     const skipped = (DATA.skipped && DATA.skipped.length)
       ? '<details style="margin-top:14px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:#0f766e">Who was checked and not suggested (' + DATA.skippedCount + ')</summary>' +
