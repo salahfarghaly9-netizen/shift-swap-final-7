@@ -12,7 +12,7 @@
   const fmt = ms => { const d = new Date(ms); return DAY[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.toISOString().slice(11, 16); };
   const hm = ms => new Date(ms).toISOString().slice(11, 16);
   const h = (s, e) => Math.round((e - s) / 3600000 * 10) / 10;
-  const isoHour = ms => new Date(ms).toISOString().slice(0, 13) + ':00';
+  const isoHour = ms => new Date(ms).toISOString().slice(0, 13) + ':00Z';
   const DAY0 = '2026-12-21';
 
   const PEOPLE = {
