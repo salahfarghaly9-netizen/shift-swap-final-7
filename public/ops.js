@@ -134,6 +134,7 @@
 
   /* ================= LIVE BOARD ================= */
   let LIVE = null, ROLL = null, BUSY = false;
+  const LEADER_EDIT = {};
 
   async function loadLive() {
     const b = body('live'); if (!b) return;
@@ -161,12 +162,18 @@
       '<button class="op-btn dan" onclick="opsMark(\'' + s.id + '\',\'noshow\',0)">Did not come</button>';
   }
 
+  /* The leader is shown as a name. The list of people only appears when the
+     manager or the leader asks for it, so a long day of shifts stays readable. */
   function leaderCell(s) {
     const lead = s.leader ? '<span class="op-pill">' + E(s.leader.name) + '</span>' : '<span class="op-pill mut">No leader set</span>';
     if (!s.canMark) return lead;
-    const opts = (LIVE.team || []).map(u => '<option value="' + E(u.id) + '"' + (s.leader && s.leader.id === u.id ? ' selected' : '') + '>' + E(u.name) + '</option>').join('');
-    return lead + ' <select class="op-in" id="lead-' + s.id + '">' + opts + '</select>' +
-      '<button class="op-btn" onclick="opsSetLeader(\'' + s.id + '\')">Set leader</button>';
+    if (LEADER_EDIT[s.id]) {
+      const opts = (LIVE.team || []).map(u => '<option value="' + E(u.id) + '"' + (s.leader && s.leader.id === u.id ? ' selected' : '') + '>' + E(u.name) + '</option>').join('');
+      return lead + ' <select class="op-in" id="lead-' + s.id + '">' + opts + '</select>' +
+        '<button class="op-btn pri" onclick="opsSetLeader(\'' + s.id + '\')">Save</button>' +
+        '<button class="op-btn" onclick="opsEditLeader(\'' + s.id + '\')">Cancel</button>';
+    }
+    return lead + ' <button class="op-btn" onclick="opsEditLeader(\'' + s.id + '\')">Change</button>';
   }
 
   function shiftRow(s, showMark) {
@@ -240,6 +247,7 @@
     if (!confirm('Remove this mark?')) return;
     try { await api('/ops/live/mark/' + id, { method: 'DELETE' }); await loadLive(); } catch (e) { alert(e.message); }
   };
+  window.opsEditLeader = function (shiftId) { LEADER_EDIT[shiftId] = !LEADER_EDIT[shiftId]; renderLive(); };
   window.opsSetLeader = async function (shiftId) {
     const sel = document.getElementById('lead-' + shiftId);
     if (!sel) return;
@@ -335,24 +343,29 @@
   };
 
   function claimCard(c) {
-    const statusPill = { Proposed: 'mut', Countered: 'warn', Agreed: 'warn', Completed: '', Declined: 'mut', Withdrawn: 'mut' }[c.status] || 'mut';
+    const iConfirmed = (c.confirmations || []).some(x => String(x) === meId());
     const other = c.isOwner ? c.claimant : c.owner;
+    const statusPill = { Proposed: 'mut', Countered: 'warn', Agreed: 'warn', Completed: '', Declined: 'mut', Withdrawn: 'mut' }[c.status] || 'mut';
+    /* Agreed is not the same as done: while one side waits, the card says who it
+       is waiting for rather than wearing a badge that reads like it is settled. */
+    const statusText = c.status === 'Agreed'
+      ? (iConfirmed ? 'Waiting for ' + other + ' to confirm' : 'Agreed - confirm your side')
+      : c.status;
     let html = '<div class="op-card"><div class="op-row" style="border-bottom:0">' +
       '<div><div class="op-nm">' + (c.isOwner ? 'Your offer · ' + E(other) + ' wants part of it' : 'You asked ' + E(c.owner) + ' for part of their shift') + '</div>' +
       '<div class="op-meta">You take ' + c.take.hours + ' h (' + E(hhmm(c.take.start)) + '–' + E(hhmm(c.take.end)) + ' on ' + E(dayLabel(dstr(c.take.start))) + ') · you give ' + c.give.hours + ' h (' + E(hhmm(c.give.start)) + '–' + E(hhmm(c.give.end)) + ' on ' + E(dayLabel(dstr(c.give.start))) + ')</div></div>' +
-      '<div style="flex:1"></div><span class="op-pill ' + statusPill + '">' + E(c.status) + '</span></div>';
+      '<div style="flex:1"></div><span class="op-pill ' + statusPill + '">' + E(statusText) + '</span></div>';
 
     if (c.impact && c.impact.length) {
       html += '<div class="op-meta" style="margin:2px 0 6px">' + c.impact.map(r => E(r.user === meId() ? 'Your week' : 'Their week') + ': ' + r.before + ' h → ' + r.after + ' h' + (r.under43 ? ' <span class="op-pill warn">under 43 h, warning only</span>' : '')).join(' · ') + '</div>';
     }
 
     const myTurn = (c.turn === 'owner' && c.isOwner) || (c.turn === 'claimant' && c.mine);
-    const iConfirmed = (c.confirmations || []).some(x => String(x) === meId());
     const live = ['Proposed', 'Countered', 'Agreed'].includes(c.status);
 
     if (live) {
       if (c.status === 'Agreed') {
-        html += iConfirmed ? '<div class="op-s" style="margin:0">You confirmed. Waiting for the other side to confirm.</div>'
+        html += iConfirmed ? '<div class="op-s" style="margin:0">You confirmed. Waiting for ' + E(other) + ' to confirm - the roster moves when they do.</div>'
           : '<button class="op-btn pri" onclick="opsClaim(\'' + c.id + '\',\'confirm\')">Confirm and move the hours</button> ';
       } else if (myTurn) {
         html += '<button class="op-btn pri" onclick="opsClaim(\'' + c.id + '\',\'accept\')">Accept</button> ' +
