@@ -492,18 +492,18 @@
     const rows = d.roster || [], changes = d.changes || [], st = d.stats || {};
     let html = periodBar();
     html += '<div class="op-card"><div class="op-h">' + E(d.label) + ' · ' + E(d.from) + ' to ' + E(d.to) + '</div>' +
-      '<div class="op-s">File name: <b>' + E(d.fileName) + '</b> · one sheet: the roster as it stands after every change.</div>' +
+      '<div class="op-s">File name: <b>' + E(d.fileName) + '</b> · one sheet, one row shape: the roster as it stands after every change.</div>' +
       '<div style="font-family:ui-monospace,Menlo,monospace;font-size:12px;font-weight:700;color:#0f2740;margin:0 0 10px">' + E(d.fileName) + '</div>' +
       '<button class="op-btn pri" onclick="opsDownload()">Download the file</button>' +
       '<div class="op-s" style="margin-top:8px">Preview below is exactly what the file holds.</div></div>';
 
     const all = d.sheet || rows;
     html += '<div class="op-card"><div class="op-h">One sheet · ' + all.length + ' rows</div>' +
-      '<div class="op-s">The roster as it stands after every change. A row that was changed says what changed it and who did it, in its own columns.</div><div class="op-scroll"><table class="op-t">' +
-      '<tr><th>Date</th><th>Person</th><th>Start</th><th>End</th><th>Hours</th><th>Type / Source</th><th>Changed by</th><th>Note</th></tr>' +
-      (all.length ? all.map(r => '<tr><td>' + E(r.date) + '</td><td>' + E(r.person) + '</td><td>' + E(r.start) + '</td><td>' + E(r.end) + '</td><td>' + r.hours + '</td><td class="op-src">' + E(r.kind) + '</td><td>' + E(r.changedBy) + '</td><td>' + E(r.note) + '</td></tr>').join('')
-        : '<tr><td colspan="8" class="op-empty">No shifts in this period.</td></tr>') +
-      '</table></div><div class="op-s" style="margin-top:8px">' + st.shiftCount + ' shifts · ' + st.totalHoursNow + ' hours in the period · ' + (changes.length || 0) + ' changes made in Systo, each shown on the row it touched.</div></div>';
+      '<div class="op-s">The roster as it stands after every change, in date order. A change is a row in the same shape: same columns, same fields, nothing set apart.</div><div class="op-scroll"><table class="op-t">' +
+      '<tr><th>Date</th><th>Person</th><th>Start</th><th>End</th><th>Hours</th><th>Type</th><th>Source</th><th>Changed by</th><th>Note</th></tr>' +
+      (all.length ? all.map(r => '<tr><td>' + E(r.date) + '</td><td>' + E(r.person) + '</td><td>' + E(r.start) + '</td><td>' + E(r.end) + '</td><td>' + (r.hours === '' ? '' : r.hours) + '</td><td>' + E(r.type) + '</td><td class="op-src">' + E(r.source) + '</td><td>' + E(r.changedBy) + '</td><td>' + E(r.note) + '</td></tr>').join('')
+        : '<tr><td colspan="9" class="op-empty">No shifts and no changes in this period.</td></tr>') +
+      '</table></div><div class="op-s" style="margin-top:8px">' + st.shiftCount + ' shifts · ' + st.totalHoursNow + ' hours · ' + (changes.length || 0) + ' changes recorded in the period.</div></div>';
 
     html += '<div class="op-card"><div class="op-h">Statistics · same period</div>' +
       '<div class="op-s">Hours now against hours imported, per person, plus counts. No score, no ranking, no strike list.</div>' +
