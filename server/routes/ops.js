@@ -56,7 +56,7 @@ function hoursOf(s) {
 function realWindow(dateStr, startTime, endTime) {
   const d = new Date(dateStr + 'T00:00:00Z');
   const s = +cairoStart({ date: d, startTime });
-  let e = +cairoStart({ date: d, endTime });
+  let e = +cairoStart({ date: d, startTime: endTime });
   if (e <= s) e += DAY_MS;
   return [s, e];
 }
