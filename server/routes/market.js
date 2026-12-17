@@ -4,6 +4,8 @@ const {protect,managerOnly}=require('../middleware/auth');
 const {LEAVE_TYPES,offerBlockReason,assertCanTake}=require('../services/dayRules');
 const {cairoStart,notify}=require('../services/notificationService');
 const router=express.Router();router.use(protect);
+/* partial claims live beside the market: same offers, negotiated slices */
+router.use('/claims', require('./marketClaims'));
 function range(s){const day=new Date(s.date).getTime();const min=t=>{const [h,m]=t.split(':').map(Number);return(h*60+m)*60000;};const a=day+min(s.startTime);let b=day+min(s.endTime);if(b<=a)b+=86400000;return[a,b];}
 function wall(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v))throw Error('Use date and 24-hour time.');/* Swaps and cover land on the hour: no half or quarter hours, no minutes. */if(!/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(v))throw Error('Times must be on the hour. No minutes or half hours.');const n=Date.parse(v+'Z');if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,16)!==v)throw Error('Invalid date/time.');return n;}
 function options(o){return o.returnOptions?.length?o.returnOptions:[{start:o.wantStart,end:o.wantEnd}];}
