@@ -61,7 +61,16 @@
     #pg-live .op-notes{margin:6px 0 0;padding:6px 0 0;border-top:1px dashed #e2e8f0;flex-basis:100%}
     #pg-live .op-note{background:#f8fafc;border:1px solid #eef2f6;border-radius:9px;padding:6px 8px;margin:4px 0;font-size:12px;color:#0f2740}
     #pg-live .op-nmeta{font-size:11px;color:#64748b;font-weight:700;margin-bottom:2px}
-    #pg-live .op-noteform{margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+    #pg-live .op-noteform{margin-top:8px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;padding:10px}
+    #pg-live .op-noteform label{display:block;font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin:8px 0 3px}
+    #pg-live .op-noteform .op-in{width:100%}
+    #pg-live .op-chip{border:1px solid #cbd5e1;border-radius:99px;padding:5px 10px;font-size:11.5px;font-weight:700;color:#334155;background:#fff;cursor:pointer;margin:0 4px 4px 0}
+    #pg-live .op-chip.on{background:#0f766e;border-color:#0f766e;color:#fff}
+    #pg-live .op-note img{max-width:120px;border-radius:8px;margin-top:6px;display:block}
+    #pg-live .op-tl{border-left:2px solid #e2e8f0;margin:6px 0 0 6px;padding-left:14px}
+    #pg-live .op-ev{position:relative;padding:0 0 10px}
+    #pg-live .op-ev:before{content:'';position:absolute;left:-21px;top:5px;width:9px;height:9px;border-radius:50%;background:#0f766e}
+    #pg-live .op-ev.open:before{background:#b91c1c}
   `;
   document.head.appendChild(style);
 
@@ -79,11 +88,13 @@
   makePage('live', 'Live board', 'Who is on shift now, the shift leader of each shift, and the marks for today.');
   makePage('partial', 'Partial swaps', 'Take part of a colleague\'s hours and give hours back. Both sides agree before anything moves.');
   makePage('export', 'Export', 'One file for a period you choose, with the roster and every change made in Systo.');
+  makePage('incidents', 'Weekly incidents', 'What went wrong this week, how long it stayed open, and which system caused it.');
 
   const NAV = [
     ['live', 'Live board', '🟢'],
     ['partial', 'Partial swaps', '⇄'],
-    ['export', 'Export', '⬇']
+    ['export', 'Export', '⬇'],
+    ['incidents', 'Weekly incidents', '⚠']
   ];
   function placeNav() {
     NAV.forEach(([p, label, icon]) => {
@@ -115,6 +126,7 @@
       TITLES['live'] = 'Live board';
       TITLES['partial'] = 'Partial swaps';
       TITLES['export'] = 'Export';
+      TITLES['incidents'] = 'Weekly incidents';
     }
   } catch (_) {}
 
@@ -126,6 +138,7 @@
       if (p === 'live') loadLive();
       if (p === 'partial') loadPartial();
       if (p === 'export') loadExport();
+      if (p === 'incidents') loadIncidents();
     };
   } catch (_) {}
 
@@ -180,30 +193,182 @@
     return lead + ' <button class="op-btn" onclick="opsEditLeader(\'' + s.id + '\')">Change</button>';
   }
 
-  /* Handover notes: the whole team reads them, the shift leader and the manager
-     write them, and a note can be corrected or removed by its author or the manager. */
-  /* Shift notes wait for his approval of the design mocks: the endpoints are in
-     place, the screen shows nothing until this is switched on. */
-  const NOTES_VISIBLE = false;
+  /* Incidents on a shift: the whole team reads them, the shift leader and the manager
+     write and resolve them, an open one carries over to the next shift, and the export
+     gets one row per incident in the same nine columns. */
+  const NOTES_VISIBLE = true;
+  const NOTE_OPEN = {};
+  const NOTE_DRAFT = {};
+  let HANDOVER = null;
+
+  const CATS = ['System outage', 'Outlook', 'Lag', 'Staff issue', 'Shift handover', 'Other'];
+  const clock = ms => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const dt = ms => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  function noteLine(n, s) {
+    const mine = n.mine || LIVE.isManager;
+    const status = n.status === 'resolved'
+      ? '<span class="op-pill" style="background:#dcfce7;color:#166534">Resolved ' + E(n.until ? clock(n.until) : '') + '</span>'
+      : '<span class="op-pill bad">Open</span>';
+    return '<div class="op-note op-ev' + (n.status === 'open' ? ' open' : '') + '">' +
+      '<div class="op-nmeta">' + E(clock(n.at)) + ' · ' + E(n.by) + ' ' + status +
+      ' <span class="op-pill">' + E(n.category) + '</span>' + (n.urgent ? ' <span class="op-pill bad">Urgent</span>' : '') +
+      (n.carriedFrom ? ' <span class="op-pill warn">carried over from ' + E(n.carriedFrom) + '</span>' : '') + '</div>' +
+      '<div>' + E(n.text) + '</div>' +
+      (n.action ? '<div class="op-meta" style="margin-top:3px"><b>Action:</b> ' + E(n.action) + '</div>' : '') +
+      (n.photo ? '<img src="' + E(n.photo) + '" alt="photo on this note">' : '') +
+      (mine ? '<div style="margin-top:5px">' +
+        (n.status === 'open' && s.canNote ? '<button class="op-btn pri" onclick="opsResolveNote(\'' + s.id + '\',\'' + n.id + '\')">Mark resolved</button> ' : '') +
+        '<button class="op-btn" onclick="opsEditNote(\'' + s.id + '\',\'' + n.id + '\')">Edit</button> <button class="op-btn" onclick="opsDeleteNote(\'' + s.id + '\',\'' + n.id + '\')">Delete</button>' +
+        '</div>' : '') +
+      '</div>';
+  }
+
+  function composer(s) {
+    const d = NOTE_DRAFT[s.id] || {};
+    const now = new Date();
+    const hhmmNow = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    const chips = CATS.map(c => '<button type="button" class="op-chip' + ((d.category || 'Other') === c ? ' on' : '') + '" onclick="opsPickCat(\'' + s.id + '\',\'' + c + '\')">' + E(c) + '</button>').join('');
+    return '<div class="op-noteform">' +
+      '<label>Category</label><div>' + chips + '</div>' +
+      '<label>What happened</label><input class="op-in" id="note-' + s.id + '" placeholder="Queue down, no access since 23:10" value="' + E(d.text || '') + '">' +
+      '<label>What I did about it</label><input class="op-in" id="noteact-' + s.id + '" placeholder="IT ticket 4482, paper approvals" value="' + E(d.action || '') + '">' +
+      '<label>Time it happened · until (leave empty while it is still open)</label>' +
+      '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+        '<input class="op-in" type="time" id="noteat-' + s.id + '" value="' + E(d.from || hhmmNow) + '" style="width:110px">' +
+        '<span class="op-meta">until</span>' +
+        '<input class="op-in" type="time" id="noteuntil-' + s.id + '" value="' + E(d.until || '') + '" style="width:110px">' +
+        '<label style="display:inline-flex;gap:5px;align-items:center;margin:0"><input type="checkbox" id="noteurgent-' + s.id + '"' + (d.urgent ? ' checked' : '') + '> <span class="op-meta">Urgent</span></label>' +
+      '</div>' +
+      '<label>Photo (optional)</label><input class="op-in" type="file" accept="image/*" id="notephoto-' + s.id + '" onchange="opsPhoto(\'' + s.id + '\')">' +
+      (d.photo ? '<img src="' + E(d.photo) + '" alt="attached">' : '') +
+      '<div style="margin-top:10px"><button class="op-btn pri" onclick="opsAddNote(\'' + s.id + '\')">Save · stays open</button> ' +
+      '<button class="op-btn" onclick="opsCloseComposer(\'' + s.id + '\')">Cancel</button></div>' +
+      '</div>';
+  }
 
   function notesBlock(s) {
     if (!NOTES_VISIBLE) return '';
-    const list = (s.notes || []).map(n => {
-      const mine = n.mine || LIVE.isManager;
-      return '<div class="op-note"><div class="op-nmeta">' + E(n.by) + ' · ' + new Date(n.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '</div>' +
-        '<div>' + E(n.text) + '</div>' +
-        (mine ? '<div style="margin-top:4px"><button class="op-btn" onclick="opsEditNote(\'' + s.id + '\',\'' + n.id + '\')">Edit</button> <button class="op-btn" onclick="opsDeleteNote(\'' + s.id + '\',\'' + n.id + '\')">Delete</button></div>' : '') +
-        '</div>';
-    }).join('');
-    /* One box, one time that already says now: fast enough to write mid-shift on a phone. */
-    const now = new Date();
-    const hhmmNow = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    const form = s.canNote
-      ? '<div class="op-noteform"><input class="op-in" type="time" id="noteat-' + s.id + '" value="' + hhmmNow + '" style="width:96px" title="When it happened">' +
-        '<input class="op-in" id="note-' + s.id + '" style="flex:1;min-width:200px" placeholder="What happened, roughly when, and what you did about it">' +
-        '<button class="op-btn pri" onclick="opsAddNote(\'' + s.id + '\')">Add note</button></div>'
+    const carried = (s.carried || []).map(n => noteLine(n, s)).join('');
+    const list = (s.notes || []).map(n => noteLine(n, s)).join('');
+    const body = '<div class="op-tl">' + (list || '<div class="op-meta">No incidents on this shift yet.</div>') + '</div>';
+    const add = s.canNote
+      ? (NOTE_OPEN[s.id] ? composer(s) : '<div style="margin-top:8px"><button class="op-btn pri" onclick="opsOpenComposer(\'' + s.id + '\')">Add incident</button> <button class="op-btn" onclick="opsHandover(\'' + s.id + '\')">End shift · handover</button></div>')
       : '';
-    return '<div class="op-notes">' + (list || '<div class="op-meta">No notes on this shift yet.</div>') + form + '</div>';
+    return '<div class="op-notes">' +
+      (carried ? '<div class="op-meta" style="font-weight:800;margin-bottom:4px">Carried over from the previous shift</div><div class="op-tl">' + carried + '</div>' : '') +
+      '<div class="op-meta" style="font-weight:800;margin:6px 0 2px">Incidents on this shift</div>' + body + add + '</div>';
+  }
+
+  window.opsOpenComposer = function (id) { NOTE_OPEN[id] = true; NOTE_DRAFT[id] = NOTE_DRAFT[id] || {}; renderLive(); };
+  window.opsCloseComposer = function (id) { NOTE_OPEN[id] = false; NOTE_DRAFT[id] = {}; renderLive(); };
+  window.opsPickCat = function (id, c) {
+    const box = document.getElementById('note-' + id);
+    NOTE_DRAFT[id] = Object.assign({}, NOTE_DRAFT[id], { category: c, text: box ? box.value : (NOTE_DRAFT[id] || {}).text });
+    renderLive();
+  };
+  window.opsPhoto = function (id) {
+    const input = document.getElementById('notephoto-' + id);
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      const img = new Image();
+      img.onload = function () {
+        const max = 800;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        NOTE_DRAFT[id] = Object.assign({}, NOTE_DRAFT[id], { photo: cv.toDataURL('image/jpeg', 0.7) });
+        renderLive();
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+  function timeToday(v) {
+    if (!v) return null;
+    const d = new Date();
+    const p = String(v).split(':').map(Number);
+    d.setHours(p[0] || 0, p[1] || 0, 0, 0);
+    return d.toISOString();
+  }
+
+  window.opsAddNote = async function (shiftId) {
+    const text = (document.getElementById('note-' + shiftId) || {}).value || '';
+    if (!text.trim()) { alert('Say what happened first.'); return; }
+    const body = {
+      shiftId,
+      category: (NOTE_DRAFT[shiftId] || {}).category || 'Other',
+      text: text.trim(),
+      action: (document.getElementById('noteact-' + shiftId) || {}).value || '',
+      from: timeToday((document.getElementById('noteat-' + shiftId) || {}).value),
+      until: timeToday((document.getElementById('noteuntil-' + shiftId) || {}).value),
+      urgent: !!(document.getElementById('noteurgent-' + shiftId) || {}).checked,
+      photo: (NOTE_DRAFT[shiftId] || {}).photo || ''
+    };
+    try { await api('/ops/live/note', { method: 'POST', body: JSON.stringify(body) }); NOTE_OPEN[shiftId] = false; NOTE_DRAFT[shiftId] = {}; await loadLive(); }
+    catch (e) { alert(e.message); }
+  };
+  window.opsResolveNote = async function (shiftId, noteId) {
+    try { await api('/ops/live/note/' + shiftId + '/' + noteId + '/resolve', { method: 'POST', body: JSON.stringify({}) }); await loadLive(); }
+    catch (e) { alert(e.message); }
+  };
+  window.opsEditNote = async function (shiftId, noteId) {
+    const v = window.prompt('Change the note text:');
+    if (v === null) return;
+    try { await api('/ops/live/note/' + shiftId + '/' + noteId, { method: 'PATCH', body: JSON.stringify({ text: v }) }); await loadLive(); }
+    catch (e) { alert(e.message); }
+  };
+  window.opsDeleteNote = async function (shiftId, noteId) {
+    if (!confirm('Delete this note?')) return;
+    try { await api('/ops/live/note/' + shiftId + '/' + noteId, { method: 'DELETE' }); await loadLive(); }
+    catch (e) { alert(e.message); }
+  };
+
+  /* ---- end of shift handover ---- */
+  window.opsHandover = async function (shiftId) {
+    try { HANDOVER = await api('/ops/handover?shiftId=' + shiftId); renderLive(); }
+    catch (e) { alert(e.message); }
+  };
+  window.opsCloseHandover = function () { HANDOVER = null; renderLive(); };
+
+  function handoverCard() {
+    const h = HANDOVER;
+    if (!h) return '';
+    const c = h.counts;
+    return '<div class="op-card" style="border-color:#0f766e">' +
+      '<div class="op-h">End of shift · ' + E(dayLabel(h.shift.date)) + ' · ' + E(h.shift.startTime) + '–' + E(h.shift.endTime) + '</div>' +
+      '<div class="op-s">' + E(h.shift.department) + ' · the handover the next leader starts from.</div>' +
+      '<div class="op-tiles">' +
+      '<div class="op-tile"><div class="op-tn">' + c.late + '</div><div class="op-tl">Late</div></div>' +
+      '<div class="op-tile"><div class="op-tn">' + c.absent + '</div><div class="op-tl">Absent</div></div>' +
+      '<div class="op-tile"><div class="op-tn">' + c.incidents + '</div><div class="op-tl">Incidents</div></div>' +
+      '<div class="op-tile"><div class="op-tn">' + c.swaps + '</div><div class="op-tl">Swaps</div></div>' +
+      '</div>' +
+      '<div class="op-h" style="margin-top:12px">Who was late or absent</div>' +
+      (h.late.length || h.absent.length
+        ? '<table class="op-t"><tr><th>Person</th><th>What</th><th>Detail</th></tr>' +
+          h.late.map(x => '<tr><td>' + E(x.name) + '</td><td>Late</td><td>' + E(mins(x.minutes)) + '</td></tr>').join('') +
+          h.absent.map(x => '<tr><td>' + E(x.name) + '</td><td>Absent</td><td>did not come</td></tr>').join('') + '</table>'
+        : '<div class="op-meta">Nobody was late and nobody was absent.</div>') +
+      '<div class="op-h" style="margin-top:12px">Incidents this shift</div>' +
+      (h.incidents.length
+        ? '<table class="op-t"><tr><th>Time</th><th>Category</th><th>What happened</th><th>Status</th></tr>' +
+          h.incidents.map(i => '<tr><td>' + E(clock(i.at)) + '</td><td>' + E(i.category) + '</td><td>' + E(i.text) + (i.action ? ' · ' + E(i.action) : '') + '</td><td>' +
+            (i.status === 'resolved' ? 'Resolved ' + E(i.until ? clock(i.until) : '') : '<span class="op-pill bad">Open</span>') + '</td></tr>').join('') + '</table>'
+        : '<div class="op-meta">No incidents written on this shift.</div>') +
+      '<div class="op-h" style="margin-top:12px">Swaps that happened</div>' +
+      (h.swaps.length
+        ? '<div class="op-s">' + h.swaps.map(x => E(x.owner) + ' and ' + E(x.claimant) + ': ' + x.take + ' h one way, ' + x.give + ' h back.').join(' ') + '</div>'
+        : '<div class="op-meta">No swaps on this shift.</div>') +
+      '<div class="op-h" style="margin-top:12px">Open items going forward</div>' +
+      (h.openItems.length
+        ? h.openItems.map((x, i) => '<div class="op-s">' + (i + 1) + ' · ' + E(x.category) + ' from ' + E(x.from) + ' · ' + E(x.text) + (x.action ? ' (action: ' + E(x.action) + ')' : '') + '</div>').join('')
+        : '<div class="op-meta">Nothing carried over.</div>') +
+      '<div style="margin-top:12px"><button class="op-btn" onclick="opsCloseHandover()">Close the summary</button></div>' +
+      '</div>';
   }
 
   function shiftRow(s, showMark) {
@@ -211,7 +376,10 @@
       '<div style="min-width:150px"><div class="op-nm">' + E(s.name) + (s.mine ? ' <span class="op-pill mut">you</span>' : '') + '</div>' +
       '<div class="op-meta">' + E(dayLabel(s.date)) + ' · ' + E(s.startTime) + '–' + E(s.endTime) + ' · ' + E(s.hours) + ' h · ' + E(s.type) + '</div></div>' +
       '<div style="flex:1"></div>' +
-      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' + leaderCell(s) + (showMark ? markRow(s) : '') + '</div>' +
+      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+        ((s.openCount || 0) > 0 ? '<span class="op-pill bad">' + s.openCount + ' open incident' + (s.openCount > 1 ? 's' : '') + '</span>' : '') +
+        ((s.carried || []).length ? '<span class="op-pill warn">' + s.carried.length + ' carried over</span>' : '') +
+        leaderCell(s) + (showMark ? markRow(s) : '') + '</div>' +
       notesBlock(s) +
       '</div>';
   }
@@ -229,6 +397,7 @@
     html += '<div class="op-h" style="margin-top:6px">On shift now</div>';
     html += now.length ? now.map(s => shiftRow(s, true)).join('') : '<div class="op-empty" style="font-size:12px;color:#64748b">Nobody is on shift at this minute.</div>';
     html += '</div>';
+    html += handoverCard();
 
     if (later.length) {
       html += '<div class="op-card"><div class="op-h">Starting later today</div>' + later.map(s => shiftRow(s, true)).join('') + '</div>';
@@ -277,32 +446,6 @@
   window.opsUndoMark = async function (id) {
     if (!confirm('Remove this mark?')) return;
     try { await api('/ops/live/mark/' + id, { method: 'DELETE' }); await loadLive(); } catch (e) { alert(e.message); }
-  };
-  window.opsAddNote = async function (shiftId) {
-    const box = document.getElementById('note-' + shiftId);
-    const timeBox = document.getElementById('noteat-' + shiftId);
-    const text = box ? box.value.trim() : '';
-    if (!text) { alert('Write the note first.'); return; }
-    let at = null;
-    if (timeBox && timeBox.value) {
-      const d = new Date();
-      const parts = timeBox.value.split(':').map(Number);
-      d.setHours(parts[0] || 0, parts[1] || 0, 0, 0);
-      at = d.toISOString();
-    }
-    try { await api('/ops/live/note', { method: 'POST', body: JSON.stringify({ shiftId, text, at }) }); await loadLive(); }
-    catch (e) { alert(e.message); }
-  };
-  window.opsEditNote = async function (shiftId, noteId) {
-    const v = window.prompt('Change this note:');
-    if (v === null) return;
-    try { await api('/ops/live/note/' + shiftId + '/' + noteId, { method: 'PATCH', body: JSON.stringify({ text: v }) }); await loadLive(); }
-    catch (e) { alert(e.message); }
-  };
-  window.opsDeleteNote = async function (shiftId, noteId) {
-    if (!confirm('Delete this note?')) return;
-    try { await api('/ops/live/note/' + shiftId + '/' + noteId, { method: 'DELETE' }); await loadLive(); }
-    catch (e) { alert(e.message); }
   };
   window.opsEditLeader = function (shiftId) { LEADER_EDIT[shiftId] = !LEADER_EDIT[shiftId]; renderLive(); };
   window.opsSetLeader = async function (shiftId) {
@@ -600,4 +743,45 @@
     if (on === 'pg-partial') loadPartial();
     if (on === 'pg-export') loadExport();
   }, 600);
+  /* ================= WEEKLY INCIDENTS ================= */
+  let WEEK = null;
+  async function loadIncidents() {
+    const b = body('incidents'); if (!b) return;
+    b.innerHTML = '<div class="op-s">Loading this week…</div>';
+    try { WEEK = await api('/ops/weekly' + (WEEK && WEEK.from ? '?week=' + WEEK.from : '')); renderIncidents(); }
+    catch (e) { err('incidents', e.message); }
+  }
+  function renderIncidents() {
+    const b = body('incidents'); if (!b || !WEEK) return;
+    const t = WEEK.totals;
+    let html = '<div class="op-card"><div class="op-h">' + E(dayLabel(WEEK.from)) + ' to ' + E(dayLabel(WEEK.to)) + '</div>' +
+      '<div class="op-s">' + E(WEEK.department) + ' · one row per incident written on a shift this week.</div>' +
+      '<div class="op-tiles">' +
+      '<div class="op-tile"><div class="op-tn">' + t.incidents + '</div><div class="op-tl">Incidents</div></div>' +
+      '<div class="op-tile"><div class="op-tn">' + t.open + '</div><div class="op-tl">Still open</div></div>' +
+      '<div class="op-tile"><div class="op-tn">' + t.resolved + '</div><div class="op-tl">Resolved</div></div>' +
+      '<div class="op-tile"><div class="op-tn">' + (t.minutes >= 60 ? (Math.round(t.minutes / 6) / 10) + ' h' : t.minutes + ' min') + '</div><div class="op-tl">Total time open</div></div>' +
+      '</div>' +
+      '<div style="margin:6px 0 0"><button class="op-btn" onclick="opsWeek(\'prev\')">Previous week</button> <button class="op-btn" onclick="opsWeek(\'this\')">This week</button></div>' +
+      '</div>';
+    html += '<div class="op-card"><div class="op-h">By system</div>' +
+      (WEEK.perSystem.length
+        ? '<table class="op-t"><tr><th>System</th><th>Incidents</th><th>Time open</th></tr>' +
+          WEEK.perSystem.map(r => '<tr><td>' + E(r.system) + '</td><td>' + r.incidents + '</td><td>' + (r.minutes >= 60 ? (Math.round(r.minutes / 6) / 10) + ' h' : r.minutes + ' min') + '</td></tr>').join('') + '</table>'
+        : '<div class="op-meta">No system incidents this week.</div>') +
+      '</div>';
+    html += '<div class="op-card"><div class="op-h">By category</div><table class="op-t"><tr><th>Category</th><th>Incidents</th></tr>' +
+      Object.keys(WEEK.byCategory).map(c => '<tr><td>' + E(c) + '</td><td>' + WEEK.byCategory[c] + '</td></tr>').join('') + '</table>' +
+      '<div class="op-s" style="margin-top:8px">Counts only. This is not a score for anyone.</div></div>';
+    b.innerHTML = html;
+  }
+  window.opsWeek = async function (dir) {
+    try {
+      if (dir === 'this') { WEEK = null; await loadIncidents(); return; }
+      const d = new Date(WEEK.from + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7);
+      WEEK = await api('/ops/weekly?week=' + d.toISOString().slice(0, 10)); renderIncidents();
+    } catch (e) { err('incidents', e.message); }
+  };
+  window.opsLoadIncidents = loadIncidents;
+
 })();
