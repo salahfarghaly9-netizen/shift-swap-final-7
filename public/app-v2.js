@@ -293,8 +293,11 @@ function decorForm(){
     const s = shift(); if (!s) return [];
     const day = String(s.date).slice(0,10);
     const [sh,sm] = s.startTime.split(':').map(Number); const [eh,em] = s.endTime.split(':').map(Number);
-    const out = []; let t = sh*60+sm; const end = eh*60+em + (eh*60+em <= sh*60+sm ? 1440 : 0);
-    for (; t <= end; t += 30) out.push({t, label: pad(Math.floor((t%1440)/60))+':'+pad(t%60)});
+    /* Whole hours only: no half hours anywhere in the swap pickers. */
+    const out = []; let t = Math.ceil((sh*60+sm)/60)*60;
+    const end = Math.floor((eh*60+em + (eh*60+em <= sh*60+sm ? 1440 : 0))/60)*60;
+    for (; t <= end; t += 60) out.push({t, label: pad(Math.floor((t%1440)/60))+':'+pad(t%60)});
+    if (!out.length) { const t0 = Math.floor((sh*60+sm)/60)*60; out.push({t:t0, label: pad(Math.floor((t0%1440)/60))+':00'}); }
     return {day, out};
   };
   const build = () => {
@@ -316,7 +319,7 @@ function decorForm(){
       const a = +from.value, b = +to.value;
       const day = o.day;
       const toISO = m => day + 'T' + pad(Math.floor((m%1440)/60)) + ':' + pad(m%60);
-      st.value = toISO(a); en.value = toISO(b > a ? b : a+30);
+      st.value = toISO(a); en.value = toISO(b > a ? b : a+60);
       const dur = (b-a)/60;
       const eq = document.getElementById('v2-eq');
       if (dur > 0) {
@@ -467,7 +470,7 @@ window.V2 = {
       if (wrap) {
         const day = String(host.date).slice(0,10);
         const [sh,sm] = host.startTime.split(':').map(Number);
-        const a = sh*60+sm, b = a + dur/60000;
+        const a = Math.round((sh*60+sm)/60)*60, b = a + Math.max(60, Math.round((dur/60000)/60)*60);
         const from = wrap.querySelector('#v2-from'), to = wrap.querySelector('#v2-to');
         if (from && to) { from.value = a; to.value = b; to.dispatchEvent(new Event('change')); }
       }
