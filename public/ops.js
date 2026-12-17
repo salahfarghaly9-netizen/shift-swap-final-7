@@ -58,6 +58,10 @@
     #pg-export .op-scroll{overflow-x:auto}
     #pg-export .op-src{font-weight:700;color:#0f766e}
     #pg-export .op-empty{font-size:12px;color:#64748b;font-style:italic}
+    #pg-live .op-notes{margin:6px 0 0;padding:6px 0 0;border-top:1px dashed #e2e8f0;flex-basis:100%}
+    #pg-live .op-note{background:#f8fafc;border:1px solid #eef2f6;border-radius:9px;padding:6px 8px;margin:4px 0;font-size:12px;color:#0f2740}
+    #pg-live .op-nmeta{font-size:11px;color:#64748b;font-weight:700;margin-bottom:2px}
+    #pg-live .op-noteform{margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   `;
   document.head.appendChild(style);
 
@@ -176,12 +180,29 @@
     return lead + ' <button class="op-btn" onclick="opsEditLeader(\'' + s.id + '\')">Change</button>';
   }
 
+  /* Handover notes: the whole team reads them, the shift leader and the manager
+     write them, and a note can be corrected or removed by its author or the manager. */
+  function notesBlock(s) {
+    const list = (s.notes || []).map(n => {
+      const mine = n.mine || LIVE.isManager;
+      return '<div class="op-note"><div class="op-nmeta">' + E(n.by) + ' · ' + new Date(n.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '</div>' +
+        '<div>' + E(n.text) + '</div>' +
+        (mine ? '<div style="margin-top:4px"><button class="op-btn" onclick="opsEditNote(\'' + s.id + '\',\'' + n.id + '\')">Edit</button> <button class="op-btn" onclick="opsDeleteNote(\'' + s.id + '\',\'' + n.id + '\')">Delete</button></div>' : '') +
+        '</div>';
+    }).join('');
+    const form = s.canNote
+      ? '<div class="op-noteform"><input class="op-in" id="note-' + s.id + '" style="flex:1;min-width:220px" placeholder="Add a note about this shift: what happened, what the next shift needs to know"><button class="op-btn pri" onclick="opsAddNote(\'' + s.id + '\')">Add note</button></div>'
+      : '';
+    return '<div class="op-notes">' + (list || '<div class="op-meta">No notes on this shift yet.</div>') + form + '</div>';
+  }
+
   function shiftRow(s, showMark) {
     return '<div class="op-row">' +
       '<div style="min-width:150px"><div class="op-nm">' + E(s.name) + (s.mine ? ' <span class="op-pill mut">you</span>' : '') + '</div>' +
       '<div class="op-meta">' + E(dayLabel(s.date)) + ' · ' + E(s.startTime) + '–' + E(s.endTime) + ' · ' + E(s.hours) + ' h · ' + E(s.type) + '</div></div>' +
       '<div style="flex:1"></div>' +
       '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' + leaderCell(s) + (showMark ? markRow(s) : '') + '</div>' +
+      notesBlock(s) +
       '</div>';
   }
 
@@ -246,6 +267,24 @@
   window.opsUndoMark = async function (id) {
     if (!confirm('Remove this mark?')) return;
     try { await api('/ops/live/mark/' + id, { method: 'DELETE' }); await loadLive(); } catch (e) { alert(e.message); }
+  };
+  window.opsAddNote = async function (shiftId) {
+    const box = document.getElementById('note-' + shiftId);
+    const text = box ? box.value.trim() : '';
+    if (!text) { alert('Write the note first.'); return; }
+    try { await api('/ops/live/note', { method: 'POST', body: JSON.stringify({ shiftId, text }) }); await loadLive(); }
+    catch (e) { alert(e.message); }
+  };
+  window.opsEditNote = async function (shiftId, noteId) {
+    const v = window.prompt('Change this note:');
+    if (v === null) return;
+    try { await api('/ops/live/note/' + shiftId + '/' + noteId, { method: 'PATCH', body: JSON.stringify({ text: v }) }); await loadLive(); }
+    catch (e) { alert(e.message); }
+  };
+  window.opsDeleteNote = async function (shiftId, noteId) {
+    if (!confirm('Delete this note?')) return;
+    try { await api('/ops/live/note/' + shiftId + '/' + noteId, { method: 'DELETE' }); await loadLive(); }
+    catch (e) { alert(e.message); }
   };
   window.opsEditLeader = function (shiftId) { LEADER_EDIT[shiftId] = !LEADER_EDIT[shiftId]; renderLive(); };
   window.opsSetLeader = async function (shiftId) {
