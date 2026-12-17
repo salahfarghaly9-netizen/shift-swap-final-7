@@ -18,6 +18,7 @@ const Claim     = require('../models/MarketClaim');
 const Swap      = require('../models/SwapRequest');
 const { ShiftLeader, ShiftMark } = require('../models/LiveBoard');
 const ShiftNote = require('../models/ShiftNote');
+const backup = require('../services/backup');
 const { protect, managerOnly } = require('../middleware/auth');
 const { cairoStart, notify } = require('../services/notificationService');
 
@@ -571,6 +572,44 @@ router.get('/weekly', managerOnly, async (req, res, next) => {
 });
 
 
+
+/* ---- backups: the dump leaves the server by email, once a day ---- */
+router.get('/backup/status', managerOnly, async (req, res) => {
+  res.json({ success: true, ...backup.status() });
+});
+
+router.post('/backup/run', managerOnly, async (req, res) => {
+  try {
+    const result = await backup.runBackup({ recipients: req.user.email ? [req.user.email] : undefined });
+    res.json({ success: true, result });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+router.post('/backup/verify', managerOnly, async (req, res, next) => {
+  try {
+    const zlib = require('zlib');
+    const held = backup.lastDump();
+    const info = held ? null : await backup.buildDump();
+    const gz = held ? held.gz : info.gz;
+    const dbName = mongoose.connection.db.databaseName + '_restore_check';
+    const restored = await backup.restoreInto(zlib.gunzipSync(gz), dbName);
+    res.json({
+      success: true,
+      verifiedFile: held ? 'systo-' + held.stamp + '.json.gz' : 'a fresh dump (no backup has been emailed in this process yet)',
+      bytes: gz.length,
+      restored,
+      live: info ? info.counts : lastRunCounts(),
+      total: info ? info.total : null
+    });
+  } catch (e) { next(e); }
+});
+function lastRunCounts() {
+  const s = backup.status();
+  return s && s.lastRun ? s.lastRun.counts : null;
+}
+
 /* ---- audit rows: read and prune test debris (manager only) ---- */
 router.get('/audit/list', managerOnly, async (req, res, next) => {
   try {
@@ -876,5 +915,10 @@ router.delete('/swap/:id', managerOnly, async (req, res, next) => {
     res.json({ success: true });
   } catch (e) { next(e); }
 });
+
+
+
+/* the daily backup timer starts with the app */
+try { backup.start(); } catch (e) { console.error('backup scheduler did not start:', e.message); }
 
 module.exports = router;
