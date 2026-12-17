@@ -139,7 +139,7 @@ router.get('/live', async (req, res, next) => {
     };
     /* An incident left open on an earlier shift is shown on today's shift, marked as
        carried over, so the incoming leader sees it without hunting for it. */
-    const olderShifts = await Shift.find({ department: deptRe, date: { $gte: new Date(Date.now() - 7 * DAY_MS), $lt: new Date(days[0] + 'T00:00:00Z') } }).select('_id date startTime endTime').lean();
+    const olderShifts = await Shift.find({ department: deptRe, date: { $gte: new Date(Date.now() - 7 * DAY_MS), $lt: new Date(days[1] + 'T00:00:00Z') } }).select('_id date startTime endTime').lean();
     const olderNotes = olderShifts.length ? await ShiftNote.find({ shift: { $in: olderShifts.map(x => x._id) } }).lean() : [];
     const carried = [];
     for (const doc of olderNotes) {
