@@ -455,6 +455,84 @@ router.get('/handover', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+
+/* ---- demo data: a filled board he can look at, removable in one step ---- */
+async function clearDemo(dept) {
+  const demo = await User.find({ department: dept, name: /^DEMO / }).select('_id').lean();
+  const ids = demo.map(u => u._id);
+  if (!ids.length) return { users: 0, shifts: 0 };
+  const shifts = await Shift.find({ user: { $in: ids } }).select('_id').lean();
+  const sids = shifts.map(s => s._id);
+  await ShiftNote.deleteMany({ shift: { $in: sids } });
+  await ShiftMark.deleteMany({ $or: [{ shift: { $in: sids } }, { user: { $in: ids } }] });
+  await ShiftLeader.deleteMany({ user: { $in: ids } });
+  await Shift.deleteMany({ _id: { $in: sids } });
+  await User.deleteMany({ _id: { $in: ids } });
+  return { users: ids.length, shifts: sids.length };
+}
+
+router.post('/demo/seed', managerOnly, async (req, res, next) => {
+  try {
+    const dept = departmentOf(req);
+    await clearDemo(dept);
+    const today = cairoToday(), yest = addDays(today, -1);
+    const names = ['Nour', 'Hany', 'Mona', 'Tarek', 'Salma'];
+    const users = [];
+    for (let i = 0; i < names.length; i++) {
+      users.push(await User.create({
+        name: 'DEMO ' + names[i],
+        email: 'demo.' + names[i].toLowerCase() + '.' + Date.now() + '@example.invalid',
+        password: 'Demo!' + Math.random().toString(36).slice(2, 12),
+        role: 'employee', department: dept, membership: 'approved', isActive: true
+      }));
+    }
+    const mkShift = (u, date, startTime, endTime, type) => Shift.create({
+      user: u._id, date: new Date(date + 'T00:00:00Z'), startTime, endTime, department: dept, type
+    });
+    /* today: three people on shift at this minute, two starting later */
+    await mkShift(users[0], today, '00:00', '08:00', 'Night');
+    await mkShift(users[1], today, '00:00', '08:00', 'Night');
+    await mkShift(users[2], today, '01:00', '09:00', 'Night');
+    await mkShift(users[3], today, '09:00', '18:00', 'Morning');
+    await mkShift(users[4], today, '14:00', '22:00', 'Afternoon');
+    /* yesterday: two finished demo shifts, so there is something to mark and carry */
+    const y1 = await mkShift(users[3], yest, '09:00', '18:00', 'Morning');
+    const y2 = await mkShift(users[4], yest, '14:00', '22:00', 'Afternoon');
+    const lead = (date, startTime, endTime, u) => ShiftLeader.findOneAndUpdate(
+      { department: dept, date, startTime, endTime },
+      { $set: { user: u._id, setBy: req.user._id } }, { upsert: true, new: true });
+    await lead(today, '00:00', '08:00', users[0]);
+    await lead(today, '01:00', '09:00', users[2]);
+    await lead(yest, '09:00', '18:00', users[3]);
+    await ShiftMark.findOneAndUpdate({ shift: y1._id }, {
+      $set: { user: users[3]._id, department: dept, date: yest, startTime: '09:00', endTime: '18:00', kind: 'late', minutes: 20, markedBy: req.user._id }
+    }, { upsert: true });
+    await ShiftMark.findOneAndUpdate({ shift: y2._id }, {
+      $set: { user: users[4]._id, department: dept, date: yest, startTime: '14:00', endTime: '22:00', kind: 'late', minutes: 45, markedBy: req.user._id }
+    }, { upsert: true });
+    const at = (date, hhmm) => new Date(+cairoStart({ date: new Date(date + 'T00:00:00Z'), startTime: hhmm }));
+    /* two incidents on one shift: one resolved, one still open so it carries over */
+    await ShiftNote.findOneAndUpdate({ shift: y1._id }, {
+      $set: {
+        lastUpdated: new Date(),
+        notes: [
+          { content: 'Queue went down, no access to the system', author: req.user._id, category: 'System outage', action: 'Called IT, ticket 4482, paper approvals meanwhile', status: 'resolved', happenedAt: at(yest, '10:15'), untilAt: at(yest, '11:00'), resolvedAt: at(yest, '11:00'), resolvedBy: req.user._id },
+          { content: 'Outlook not opening on the queue PCs', author: req.user._id, category: 'Outlook', action: 'Restarted the mail profile, two PCs still down', status: 'open', happenedAt: at(yest, '14:20') }
+        ]
+      }
+    }, { upsert: true });
+    res.json({ success: true, added: { users: names.map(n => 'DEMO ' + n), shifts: 7, leaders: 3, marks: 2, incidents: 2 } });
+  } catch (e) { next(e); }
+});
+
+router.post('/demo/clear', managerOnly, async (req, res, next) => {
+  try {
+    const dept = departmentOf(req);
+    const removed = await clearDemo(dept);
+    res.json({ success: true, removed });
+  } catch (e) { next(e); }
+});
+
 /* ---- weekly incidents ---- */
 router.get('/weekly', managerOnly, async (req, res, next) => {
   try {
