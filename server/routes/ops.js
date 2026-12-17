@@ -118,10 +118,31 @@ router.get('/live', async (req, res, next) => {
        while only the shift leader and the manager write them. */
     const noteDocs = await ShiftNote.find({ shift: { $in: shifts.map(x => x._id) } }).lean();
     const me = String(req.user._id);
+    const shapeNote = (n, shiftId, carriedFrom) => ({
+      id: String(n._id), shiftId: String(shiftId), text: n.content, action: n.action || '',
+      category: n.category || 'Other', urgent: !!n.isUrgent, photo: n.photo || '',
+      status: n.status === 'resolved' ? 'resolved' : 'open',
+      resolvedAt: n.resolvedAt || null, resolvedBy: n.resolvedBy ? nameOf(n.resolvedBy) : null,
+      by: nameOf(n.author), byId: String(n.author),
+      at: n.happenedAt || n.createdAt, until: n.untilAt || null, writtenAt: n.createdAt,
+      mine: String(n.author) === me, carriedFrom: carriedFrom || null
+    });
     const notesOf = (shiftId) => {
       const doc = noteDocs.find(n => String(n.shift) === String(shiftId));
-      return doc ? (doc.notes || []).map(n => ({ id: String(n._id), text: n.content, by: nameOf(n.author), byId: String(n.author), at: n.happenedAt || n.createdAt, writtenAt: n.createdAt, mine: String(n.author) === me })) : [];
+      return doc ? (doc.notes || []).map(n => shapeNote(n, shiftId, null)) : [];
     };
+    /* An incident left open on an earlier shift is shown on today's shift, marked as
+       carried over, so the incoming leader sees it without hunting for it. */
+    const olderShifts = await Shift.find({ department: deptRe, date: { $gte: new Date(Date.now() - 7 * DAY_MS), $lt: new Date(days[0] + 'T00:00:00Z') } }).select('_id date startTime endTime').lean();
+    const olderNotes = olderShifts.length ? await ShiftNote.find({ shift: { $in: olderShifts.map(x => x._id) } }).lean() : [];
+    const carried = [];
+    for (const doc of olderNotes) {
+      const sh = olderShifts.find(x => String(x._id) === String(doc.shift));
+      for (const n of (doc.notes || [])) {
+        if (n.status === 'resolved') continue;
+        carried.push(shapeNote(n, doc.shift, sh ? dateOf(sh) + ' ' + sh.startTime + '-' + sh.endTime : null));
+      }
+    }
     const isManager = req.user.role === 'manager';
 
     const rows = shifts.map(s => {
@@ -138,6 +159,8 @@ router.get('/live', async (req, res, next) => {
         leader: lead ? { id: String(lead.user), name: nameOf(lead.user) } : null,
         canMark: !!canMark, canNote: !!canMark, mine,
         notes: notesOf(s._id),
+        openCount: notesOf(s._id).filter(n => n.status === 'open').length,
+        carried: dateStr === today ? carried : [],
         /* the mark is only ever included for the leader of that shift and managers */
         mark: canMark && mark ? { id: String(mark._id), kind: mark.kind, minutes: mark.minutes, note: mark.note || '', by: nameOf(mark.markedBy), at: mark.markedAt } : null
       };
@@ -272,31 +295,41 @@ router.get('/rollup', managerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-/* ---- shift notes on the live board ---- */
+/* ---- incidents on the live board ---- */
+const CATEGORIES = ['System outage', 'Outlook', 'Lag', 'Staff issue', 'Shift handover', 'Other'];
+
+async function leaderOrManager(req, shift) {
+  if (req.user.role === 'manager') return true;
+  const lead = await leaderFor(shift.department, dateOf(shift), shift.startTime, shift.endTime);
+  return !!(lead && String(lead.user) === String(req.user._id));
+}
+
 router.post('/live/note', async (req, res) => {
   try {
     const shift = await Shift.findById(req.body.shiftId);
     if (!shift) return res.status(404).json({ success: false, message: 'Shift not found.' });
-    const dateStr = dateOf(shift);
-    const lead = await leaderFor(shift.department, dateStr, shift.startTime, shift.endTime);
-    if (req.user.role !== 'manager' && !(lead && String(lead.user) === String(req.user._id))) {
-      return res.status(403).json({ success: false, message: 'Only the shift leader of this shift or the manager can write a note on it.' });
-    }
+    if (!(await leaderOrManager(req, shift))) return res.status(403).json({ success: false, message: 'Only the shift leader of this shift or the manager can write on it.' });
     const text = String(req.body.text || '').trim().slice(0, 1000);
-    if (!text) return res.status(400).json({ success: false, message: 'Write the note first.' });
-    /* The time it happened defaults to now and can be corrected; nothing else is required. */
-    let happened = new Date();
-    if (req.body.at) {
-      const t = new Date(req.body.at);
-      if (!isNaN(t.getTime())) happened = t;
-    }
+    if (!text) return res.status(400).json({ success: false, message: 'Say what happened first.' });
+    const category = CATEGORIES.includes(req.body.category) ? req.body.category : 'Other';
+    const from = req.body.from ? new Date(req.body.from) : new Date();
+    const until = req.body.until ? new Date(req.body.until) : null;
     let doc = await ShiftNote.findOne({ shift: shift._id });
     if (!doc) doc = new ShiftNote({ shift: shift._id, notes: [] });
-    doc.notes.push({ content: text, author: req.user._id, happenedAt: happened });
+    doc.notes.push({
+      content: text, author: req.user._id, category,
+      action: String(req.body.action || '').trim().slice(0, 1000),
+      happenedAt: isNaN(from.getTime()) ? new Date() : from,
+      untilAt: until && !isNaN(until.getTime()) ? until : null,
+      status: until ? 'resolved' : 'open',
+      resolvedAt: until ? (isNaN(until.getTime()) ? new Date() : until) : null,
+      resolvedBy: until ? req.user._id : null,
+      photo: String(req.body.photo || '').slice(0, 400000),
+      isUrgent: !!req.body.urgent
+    });
     doc.lastUpdated = new Date();
     await doc.save();
-    const note = doc.notes[doc.notes.length - 1];
-    res.status(201).json({ success: true, note: { id: String(note._id), text: note.content, by: req.user.name, at: note.happenedAt, mine: true } });
+    res.status(201).json({ success: true });
   } catch (e) { res.status(409).json({ success: false, message: e.message }); }
 });
 
@@ -306,17 +339,48 @@ router.patch('/live/note/:shiftId/:noteId', async (req, res, next) => {
     const note = doc && doc.notes.id(req.params.noteId);
     if (!note) return res.status(404).json({ success: false, message: 'Note not found.' });
     if (String(note.author) !== String(req.user._id) && req.user.role !== 'manager') {
-      return res.status(403).json({ success: false, message: 'Only the person who wrote the note or the manager can change it.' });
+      return res.status(403).json({ success: false, message: 'Only the person who wrote it or the manager can change it.' });
     }
-    const text = String(req.body.text || '').trim().slice(0, 1000);
-    if (!text) return res.status(400).json({ success: false, message: 'The note cannot be empty.' });
-    note.editHistory.push({ content: note.content, editedAt: new Date() });
-    note.content = text;
+    if (typeof req.body.text === 'string') {
+      const t = req.body.text.trim().slice(0, 1000);
+      if (!t) return res.status(400).json({ success: false, message: 'The note cannot be empty.' });
+      if (t !== note.content) note.editHistory.push({ content: note.content, editedAt: new Date() });
+      note.content = t;
+    }
+    if (typeof req.body.action === 'string') note.action = req.body.action.trim().slice(0, 1000);
+    if (CATEGORIES.includes(req.body.category)) note.category = req.body.category;
+    if (typeof req.body.urgent === 'boolean') note.isUrgent = req.body.urgent;
+    if (typeof req.body.photo === 'string') note.photo = req.body.photo.slice(0, 400000);
+    if (req.body.until !== undefined) {
+      const u = req.body.until ? new Date(req.body.until) : null;
+      note.untilAt = u && !isNaN(u.getTime()) ? u : null;
+      if (note.untilAt) { note.status = 'resolved'; note.resolvedAt = note.untilAt; note.resolvedBy = req.user._id; }
+    }
     note.updatedAt = new Date();
     doc.lastUpdated = new Date();
     await doc.save();
     res.json({ success: true });
   } catch (e) { next(e); }
+});
+
+router.post('/live/note/:shiftId/:noteId/resolve', async (req, res) => {
+  try {
+    const shift = await Shift.findById(req.params.shiftId);
+    if (!shift) return res.status(404).json({ success: false, message: 'Shift not found.' });
+    if (!(await leaderOrManager(req, shift))) return res.status(403).json({ success: false, message: 'Only the shift leader of this shift or the manager can resolve it.' });
+    const doc = await ShiftNote.findOne({ shift: shift._id });
+    const note = doc && doc.notes.id(req.params.noteId);
+    if (!note) return res.status(404).json({ success: false, message: 'Note not found.' });
+    const when = req.body.until ? new Date(req.body.until) : new Date();
+    note.status = 'resolved';
+    note.resolvedAt = isNaN(when.getTime()) ? new Date() : when;
+    note.untilAt = note.resolvedAt;
+    note.resolvedBy = req.user._id;
+    note.updatedAt = new Date();
+    doc.lastUpdated = new Date();
+    await doc.save();
+    res.json({ success: true });
+  } catch (e) { res.status(409).json({ success: false, message: e.message }); }
 });
 
 router.delete('/live/note/:shiftId/:noteId', async (req, res, next) => {
@@ -325,12 +389,87 @@ router.delete('/live/note/:shiftId/:noteId', async (req, res, next) => {
     const note = doc && doc.notes.id(req.params.noteId);
     if (!note) return res.status(404).json({ success: false, message: 'Note not found.' });
     if (String(note.author) !== String(req.user._id) && req.user.role !== 'manager') {
-      return res.status(403).json({ success: false, message: 'Only the person who wrote the note or the manager can delete it.' });
+      return res.status(403).json({ success: false, message: 'Only the person who wrote it or the manager can delete it.' });
     }
     note.deleteOne();
     doc.lastUpdated = new Date();
     await doc.save();
     res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
+/* ---- end of shift: the handover summary ---- */
+router.get('/handover', async (req, res, next) => {
+  try {
+    const shift = await Shift.findById(req.query.shiftId).lean();
+    if (!shift) return res.status(404).json({ success: false, message: 'Shift not found.' });
+    if (!(await leaderOrManager(req, shift))) return res.status(403).json({ success: false, message: 'Only the shift leader of this shift or the manager can open the handover.' });
+    const dateStr = dateOf(shift);
+    const dayShifts = await Shift.find({ department: shift.department, date: new Date(dateStr + 'T00:00:00Z'), type: { $nin: ['AnnualLeave', 'SickLeave'] } }).lean();
+    const ids = dayShifts.map(x => x._id);
+    const marks = await ShiftMark.find({ shift: { $in: ids } }).lean();
+    const noteDocs = await ShiftNote.find({ shift: { $in: ids } }).lean();
+    const claims = await Claim.find({ status: 'Completed', completedAt: { $gte: new Date(dateStr + 'T00:00:00Z'), $lte: new Date(new Date(dateStr + 'T00:00:00Z').getTime() + DAY_MS - 1) } }).lean();
+    const people = await User.find({ _id: { $in: [...new Set(dayShifts.map(x => String(x.user)).concat(marks.map(m => String(m.user))))] } }).select('name').lean();
+    const nameOf = id => (people.find(u => String(u._id) === String(id)) || {}).name || 'Employee';
+    const late = marks.filter(m => m.kind === 'late').map(m => ({ name: nameOf(m.user), minutes: m.minutes }));
+    const absent = marks.filter(m => m.kind === 'noshow').map(m => ({ name: nameOf(m.user) }));
+    const incidents = [];
+    for (const doc of noteDocs) {
+      const sh = dayShifts.find(x => String(x._id) === String(doc.shift));
+      for (const n of (doc.notes || [])) {
+        incidents.push({ at: n.happenedAt || n.createdAt, by: nameOf(n.author), category: n.category || 'Other', text: n.content, action: n.action || '', status: n.status === 'resolved' ? 'resolved' : 'open', until: n.untilAt || null });
+      }
+    }
+    const swaps = claims.map(c => ({ owner: nameOf(c.owner), claimant: nameOf(c.claimant), take: (c.takeEnd - c.takeStart) / 3600000, give: (c.giveEnd - c.giveStart) / 3600000, at: c.completedAt }));
+    const olderShifts = await Shift.find({ department: shift.department, date: { $gte: new Date(Date.now() - 7 * DAY_MS), $lt: new Date(dateStr + 'T00:00:00Z') } }).select('_id date startTime').lean();
+    const olderNotes = olderShifts.length ? await ShiftNote.find({ shift: { $in: olderShifts.map(x => x._id) } }).lean() : [];
+    const openItems = [];
+    for (const doc of olderNotes) {
+      const sh = olderShifts.find(x => String(x._id) === String(doc.shift));
+      for (const n of (doc.notes || [])) if (n.status !== 'resolved') openItems.push({ from: sh ? dateOf(sh) : '', by: nameOf(n.author), category: n.category || 'Other', text: n.content, action: n.action || '' });
+    }
+    res.json({
+      success: true,
+      shift: { id: String(shift._id), date: dateStr, startTime: shift.startTime, endTime: shift.endTime, department: shift.department },
+      counts: { late: late.length, absent: absent.length, incidents: incidents.length, swaps: swaps.length },
+      late, absent, incidents, swaps, openItems
+    });
+  } catch (e) { next(e); }
+});
+
+/* ---- weekly incidents ---- */
+router.get('/weekly', leaderOrManager, async (req, res, next) => {
+  try {
+    const dept = departmentOf(req);
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.week || '')) ? String(req.query.week) : cairoToday();
+    const from = weekStartOf(base), to = addDays(from, 6);
+    const shifts = await Shift.find({ department: deptMatch(dept), date: { $gte: new Date(from + 'T00:00:00Z'), $lte: new Date(to + 'T00:00:00Z') } }).select('_id').lean();
+    const docs = shifts.length ? await ShiftNote.find({ shift: { $in: shifts.map(x => x._id) } }).lean() : [];
+    const items = [];
+    for (const doc of docs) for (const n of (doc.notes || [])) {
+      const start = new Date(n.happenedAt || n.createdAt).getTime();
+      const end = n.untilAt ? new Date(n.untilAt).getTime() : Date.now();
+      items.push({ category: n.category || 'Other', status: n.status === 'resolved' ? 'resolved' : 'open', minutes: Math.max(0, Math.round((end - start) / 60000)), urgent: !!n.isUrgent });
+    }
+    const byCategory = {};
+    for (const c of CATEGORIES) byCategory[c] = 0;
+    for (const i of items) byCategory[i.category] = (byCategory[i.category] || 0) + 1;
+    const systemOf = c => (c === 'System outage' ? 'Work system / queue' : c === 'Outlook' ? 'Outlook' : c === 'Lag' ? 'Lag' : null);
+    const perSystem = {};
+    for (const i of items) {
+      const sys = systemOf(i.category);
+      if (!sys) continue;
+      perSystem[sys] = perSystem[sys] || { system: sys, incidents: 0, minutes: 0 };
+      perSystem[sys].incidents += 1;
+      perSystem[sys].minutes += i.minutes;
+    }
+    res.json({
+      success: true, department: dept, from, to,
+      totals: { incidents: items.length, minutes: items.reduce((n, i) => n + i.minutes, 0), open: items.filter(i => i.status === 'open').length, resolved: items.filter(i => i.status === 'resolved').length },
+      perSystem: Object.values(perSystem).sort((a, b) => b.minutes - a.minutes),
+      byCategory
+    });
   } catch (e) { next(e); }
 });
 
@@ -406,13 +545,6 @@ async function buildReport(dept, from, to) {
     } else if (swapShifts.has(String(s._id))) {
       source = 'Swap'; changedBy = 'both confirmed'; note = 'exchanged hours';
     }
-    /* Handover notes ride on the same row, one line, so the table keeps one shape. */
-    const doc = noteDocs.find(n => String(n.shift) === String(s._id));
-    if (doc && (doc.notes || []).length) {
-      const line = doc.notes.map(n => new Date(n.happenedAt || n.createdAt).toISOString().slice(11, 16) + ' ' + nameOf(n.author) + ': ' + n.content).join(' ; ');
-      note = (note === 'original roster' ? '' : note + ' | ') + line;
-      if (source === 'Imported') { changedBy = nameOf(doc.notes[0].author); }
-    }
     return {
       date: dateOf(s), person: nameOf(s.user), start: s.startTime, end: s.endTime,
       hours: hoursOf(s), type: s.type, source, changedBy, note, userId: String(s.user)
@@ -483,6 +615,22 @@ async function buildReport(dept, from, to) {
     date: r.date, person: r.person, start: r.start, end: r.end, hours: r.hours,
     type: r.type, source: r.source, changedBy: r.changedBy, note: r.note
   }));
+  /* Each incident is its own row in the same nine columns: the author as the person,
+     its own from and until times, the category as the type, the text in the note. */
+  for (const doc of noteDocs) {
+    const sh = shifts.find(x => String(x._id) === String(doc.shift));
+    if (!sh) continue;
+    for (const n of (doc.notes || [])) {
+      const start = new Date(n.happenedAt || n.createdAt);
+      sheet.push({
+        date: dateOf(sh), person: nameOf(n.author), start: start.toISOString().slice(11, 16),
+        end: n.untilAt ? new Date(n.untilAt).toISOString().slice(11, 16) : '', hours: '',
+        type: n.category || 'Other', source: n.status === 'resolved' ? 'Incident resolved' : 'Incident open',
+        changedBy: nameOf(n.author),
+        note: n.content + (n.action ? ' | Action: ' + n.action : '') + (n.status === 'resolved' ? '' : ' | still open')
+      });
+    }
+  }
   const shown = new Set(roster.map(r => r.date + '|' + r.person + '|' + r.source));
   for (const c of changes) {
     const d = new Date(c.when).toISOString().slice(0, 10);
