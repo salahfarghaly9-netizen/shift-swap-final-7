@@ -345,6 +345,17 @@ function shiftChangeText(a) {
   if (a.after && a.after.count) return a.after.count + ' shifts';
   return '-';
 }
+/* Which person a change touched, so the Person column is filled on every row that
+   concerns somebody. A whole-team event (an import, a week published) has no single
+   person and says so. Hours stay empty on change rows on purpose: the hours already
+   sit on the shift row, and repeating them would make the column add up wrongly. */
+function auditPerson(a, nameOf) {
+  if (a.action === 'shift_leader_set' && a.after && a.after.name) return a.after.name;
+  const src = (a.after && a.after.user) ? a.after : ((a.before && a.before.user) ? a.before : null);
+  if (src) return nameOf(src.user);
+  if (a.action === 'roster_published' || a.action === 'team_week_published') return 'whole team';
+  return '-';
+}
 function claimWindow(ms) { return dstr(ms) + '|' + hhmm(ms); }
 function shiftKey(s) { return dateOf(s) + '|' + s.startTime; }
 
@@ -363,7 +374,11 @@ async function buildReport(dept, from, to) {
   shifts.forEach(s => ids.add(String(s.user)));
   marks.forEach(m => ids.add(String(m.markedBy)));
   claims.forEach(c => { ids.add(String(c.owner)); ids.add(String(c.claimant)); });
-  audits.forEach(a => a.actor && ids.add(String(a.actor)));
+  audits.forEach(a => {
+    if (a.actor) ids.add(String(a.actor));
+    const p = (a.after && a.after.user) || (a.before && a.before.user);
+    if (p) ids.add(String(p));
+  });
   noteDocs.forEach(n => (n.notes || []).forEach(x => ids.add(String(x.author))));
   const users = await User.find({ _id: { $in: [...ids] } }).select('name').lean();
   const nameOf = id => (users.find(u => String(u._id) === String(id)) || {}).name || 'Employee';
@@ -426,7 +441,7 @@ async function buildReport(dept, from, to) {
   for (const a of audits) {
     if (a.action === 'market_claim_completed') continue;
     changes.push({
-      when: a.createdAt, person: (a.after && a.after.name) ? a.after.name : '-', what: AUDIT_LABEL[a.action] || a.action, who: a.actor ? nameOf(a.actor) : 'System',
+      when: a.createdAt, person: auditPerson(a, nameOf), what: AUDIT_LABEL[a.action] || a.action, who: a.actor ? nameOf(a.actor) : 'System',
       from: '-',
       to: shiftChangeText(a)
     });
