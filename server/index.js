@@ -28,7 +28,12 @@ app.use('/api/team-roster',require('./routes/teamRoster'));
 app.use('/api/users',         require('./routes/users'));
 app.use('/api/imports', require('./routes/rosterImport'));
 app.use('/api/shifts',        require('./routes/shifts'));
+/* Claims on a market offer are mounted before the market router itself so that
+   /api/market/claims/... always reaches the claim routes. */
+app.use('/api/market/claims', require('./routes/marketClaims'));
 app.use('/api/market',require('./routes/market'));
+/* Live board, marks, roll-up, export and statistics. */
+app.use('/api/ops', require('./routes/ops'));
 app.use('/api/swaps',         require('./routes/swapRequests'));
 app.use('/api/breaks', require('./routes/breaks'));
 app.use('/api/notifications', require('./routes/notifications'));
