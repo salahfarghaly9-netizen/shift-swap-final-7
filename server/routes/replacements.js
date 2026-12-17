@@ -38,6 +38,8 @@ function sundayOf(dateStr) {
 }
 function addDays(dateStr, n) { return iso(new Date(new Date(dateStr + 'T00:00:00Z').getTime() + n * DAY)); }
 function clock(t) { return String(t || ''); }
+/* Departments are typed by hand in two places, so compare them case and space blind. */
+function normDept(v) { return String(v || '').trim().toLowerCase(); }
 function hours(n) { return Math.round(n * 10) / 10; }
 
 async function loadShift(id, user) {
@@ -60,10 +62,24 @@ async function workOut(shift) {
   const winTo = new Date(Math.max(weekTo.getTime(), (targetEnd + 3 * 1440) * 60000));
 
   /* the manager approves cover, so managers are never suggested as cover */
-  const people = await User.find({
-    isActive: true, role: 'employee', membership: 'approved',
-    department: shift.department, _id: { $ne: shift.user }
-  }).select('name').lean();
+  const sameDept = normDept(shift.department);
+  const people = (await User.find({
+    isActive: true, role: 'employee', membership: 'approved', _id: { $ne: shift.user }
+  }).select('name department').lean()).filter(p => normDept(p.department) === sameDept);
+
+  /* What the roster says about that moment, so an empty answer can tell the
+     difference between "nobody has an account" and "everybody is busy". */
+  const Person = require('../models/RosterPerson');
+  const rosterPeople = await Person.find({}).select('name entries linkedUser').lean();
+  let rosterOnShift = 0, rosterLinked = 0;
+  for (const p of rosterPeople) {
+    if (p.linkedUser) rosterLinked++;
+    for (const e of (p.entries || [])) {
+      if (LEAVE.includes(e.type) || !e.date || !e.startTime || !e.endTime) continue;
+      const es = absStart(e), ee = absEnd(e);
+      if (es < targetEnd && targetStart < ee) { rosterOnShift++; break; }
+    }
+  }
 
   const ids = people.map(p => p._id);
   const rows = ids.length ? await Shift.find({ user: { $in: ids }, date: { $gte: winFrom, $lte: winTo } }).lean() : [];
@@ -159,7 +175,10 @@ async function workOut(shift) {
     a.name.localeCompare(b.name)
   );
 
-  return { candidates, skipped, checked: people.length, shiftHours, day };
+  return {
+    candidates, skipped, checked: people.length, shiftHours, day,
+    roster: { onShift: rosterOnShift, identities: rosterPeople.length, linked: rosterLinked }
+  };
 }
 
 router.get('/:shiftId', async (req, res, next) => {
@@ -175,7 +194,8 @@ router.get('/:shiftId', async (req, res, next) => {
       candidates: out.candidates,
       skipped: out.skipped.slice(0, 10),
       skippedCount: out.skipped.length,
-      checked: out.checked
+      checked: out.checked,
+      roster: out.roster
     });
   } catch (e) { next(e); }
 });
