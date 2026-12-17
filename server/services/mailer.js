@@ -265,6 +265,63 @@ async function sendMail(to, subject, text) {
   }
 }
 
+
+/* Send one message with a single attachment. Used by the daily backup: the
+   dump has to leave the server, and this is the only delivery path the app
+   already has. Not every provider can carry an attachment, so say which. */
+async function sendMailAttachment(to, subject, text, att) {
+  if (!to) throw new Error('No recipient address');
+  if (!att || !att.base64) throw new Error('Nothing to attach');
+  const cfg = await resolveProvider();
+  if (cfg.name === 'brevo') {
+    const apiKey = (cfg && cfg.apiKey) || process.env.BREVO_API_KEY;
+    if (!apiKey) throw new Error('BREVO_API_KEY is not set');
+    const res = await httpsJson('https://api.brevo.com/v3/smtp/email', {
+      headers: { 'api-key': apiKey, accept: 'application/json' },
+      body: {
+        sender: { name: (cfg && cfg.fromName) || fromName(), email: (cfg && cfg.from) || fromAddress() },
+        to: [{ email: to }],
+        subject,
+        textContent: text,
+        attachment: [{ name: att.filename, content: att.base64 }]
+      }
+    });
+    if (res.status >= 200 && res.status < 300) return res.json || {};
+    throw failure('Brevo', res);
+  }
+  if (cfg.name === 'resend') {
+    const apiKey = (cfg && cfg.apiKey) || process.env.RESEND_API_KEY;
+    if (!apiKey) throw new Error('RESEND_API_KEY is not set');
+    const res = await httpsJson('https://api.resend.com/emails', {
+      headers: { Authorization: 'Bearer ' + apiKey },
+      body: {
+        from: ((cfg && cfg.fromName) || fromName()) + ' <' + ((cfg && cfg.from) || fromAddress()) + '>',
+        to: [to], subject, text,
+        attachments: [{ filename: att.filename, content: att.base64 }]
+      }
+    });
+    if (res.status >= 200 && res.status < 300) return res.json || {};
+    throw failure('Resend', res);
+  }
+  if (cfg.name === 'smtp') {
+    const c = await getSmtp();
+    if (!c || !c.enabled || !c.host || !c.user || !c.passEnc) throw new Error('SMTP is not configured.');
+    const nodemailer = require('nodemailer');
+    const transport = nodemailer.createTransport({
+      host: c.host, port: c.port || 465, secure: (c.port || 465) === 465,
+      auth: { user: c.user, pass: decrypt(c.passEnc) },
+      connectionTimeout: 15000, socketTimeout: 30000
+    });
+    await transport.sendMail({
+      from: '"Nextcare Shift Swap" <' + (c.from || c.user) + '>',
+      to, subject, text,
+      attachments: [{ filename: att.filename, content: Buffer.from(att.base64, 'base64'), contentType: att.contentType || 'application/gzip' }]
+    });
+    return true;
+  }
+  throw new Error('The ' + cfg.name + ' mail provider cannot carry an attachment.');
+}
+
 /* Fire-and-forget email copy of an in-app notification. Never throws. */
 async function mailNotification(userId, title, message) {
   try {
@@ -298,4 +355,4 @@ async function providerInfo() {
   };
 }
 
-module.exports = { encrypt, getSmtp, saveSmtp, sendMail, mailNotification, appUrl, provider, providerInfo, getHttpConfig, saveProviderConfig, resolveProvider };
+module.exports = { encrypt, getSmtp, saveSmtp, sendMail, sendMailAttachment, mailNotification, appUrl, provider, providerInfo, getHttpConfig, saveProviderConfig, resolveProvider };
