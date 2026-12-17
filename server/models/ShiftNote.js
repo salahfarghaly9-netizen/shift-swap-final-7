@@ -10,6 +10,8 @@ const noteItemSchema = new mongoose.Schema({
   action:    { type: String, maxlength: 1000, default: '' },
   status:    { type: String, enum: ['open', 'resolved'], default: 'open' },
   resolvedAt:{ type: Date, default: null },
+  /* when it stopped: the person's own until time, or the moment it was resolved */
+  untilAt:   { type: Date, default: null },
   resolvedBy:{ type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   /* a small picture kept with the note itself, so it survives a redeploy */
   photo:     { type: String, default: '' },
