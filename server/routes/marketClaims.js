@@ -70,6 +70,40 @@ async function usersFor(claims) {
   return User.find({ _id: { $in: [...ids] } }).select('name').lean();
 }
 
+
+/* One person cannot hold two shifts at the same time. Before a claim is sent or
+   answered, check that the hours each side receives do not land on hours that side
+   still works after the slice moves. Without this the database refuses the final
+   confirm with a raw duplicate-key error, long after the mistake was made. */
+const hitWindow = (a, b) => a[0] < b[1] && b[0] < a[1];
+async function dayRanges(userId, dateStr, excludeIds, session) {
+  const list = await Shift.find({ user: userId, date: new Date(dateStr + 'T00:00:00Z'), _id: { $nin: excludeIds || [] } }).session(session || null).lean();
+  return list.map(range);
+}
+async function fitProblem(offer, claimantShiftId, takeStart, takeEnd, giveStart, giveEnd, session) {
+  const os = await Shift.findById(offer.shift).session(session || null).lean();
+  const cs = await Shift.findById(claimantShiftId).session(session || null).lean();
+  if (!os || !cs) return 'One of the shifts is gone.';
+  const [oStart, oEnd] = range(os);
+  const [cStart, cEnd] = range(cs);
+  const keptOwner = [];
+  if (oStart < takeStart) keptOwner.push([oStart, takeStart]);
+  if (takeEnd < oEnd) keptOwner.push([takeEnd, oEnd]);
+  const keptClaimant = [];
+  if (cStart < giveStart) keptClaimant.push([cStart, giveStart]);
+  if (giveEnd < cEnd) keptClaimant.push([giveEnd, cEnd]);
+  const ownerDays = [...new Set([dstr(giveStart)])];
+  const claimantDays = [...new Set([dstr(takeStart)])];
+  const ownerOther = await dayRanges(offer.owner, ownerDays[0], [os._id], session);
+  const claimantOther = await dayRanges(reqUserOf(claimantShiftId, cs), claimantDays[0], [cs._id], session);
+  const ownerClash = keptOwner.some(r => hitWindow(r, [giveStart, giveEnd])) || ownerOther.some(r => hitWindow(r, [giveStart, giveEnd]));
+  if (ownerClash) return 'The hours given back, ' + hhmm(giveStart) + '-' + hhmm(giveEnd) + ', land on hours the other person already works. Choose hours that fit around their shift.';
+  const claimantClash = keptClaimant.some(r => hitWindow(r, [takeStart, takeEnd])) || claimantOther.some(r => hitWindow(r, [takeStart, takeEnd]));
+  if (claimantClash) return 'The hours you take, ' + hhmm(takeStart) + '-' + hhmm(takeEnd) + ', overlap the rest of your own shift. Pick hours that fit around it.';
+  return null;
+}
+function reqUserOf(_id, shift) { return shift.user; }
+
 /* ---- read ---- */
 router.get('/offer/:offerId', async (req, res, next) => {
   try {
@@ -136,6 +170,8 @@ router.post('/', async (req, res, next) => {
     if (gs < rs || ge > re) return res.status(400).json({ success: false, message: 'The hours you give must sit inside the shift you picked.' });
     if (ts <= Date.now() || gs <= Date.now()) return res.status(400).json({ success: false, message: 'Both periods must be in the future.' });
     if (await Claim.exists({ offer: offer._id, claimant: req.user._id, status: { $in: ['Proposed', 'Countered', 'Agreed'] } })) return res.status(409).json({ success: false, message: 'You already have an open claim on this offer.' });
+    const fit = await fitProblem(offer, shift._id, ts, te, gs, ge, null);
+    if (fit) return res.status(400).json({ success: false, message: fit });
     await assertCanTake(offer.owner, gs, ge, null, 'The offer owner');
     await assertCanTake(req.user._id, ts, te, null, 'You');
 
@@ -174,6 +210,8 @@ router.post('/:id/counter', async (req, res, next) => {
     if (!shift) return res.status(409).json({ success: false, message: 'The shift offered in return is gone.' });
     const [rs, re] = range(shift);
     if (gs < rs || ge > re) return res.status(400).json({ success: false, message: 'The hours given must stay inside that shift.' });
+    const fitC = await fitProblem(offer, c.claimantShift, ts, te, gs, ge, null);
+    if (fitC) return res.status(400).json({ success: false, message: fitC });
 
     c.takeStart = ts; c.takeEnd = te; c.giveStart = gs; c.giveEnd = ge;
     c.status = 'Countered'; c.turn = meIsOwner ? 'claimant' : 'owner'; c.rounds += 1;
@@ -199,6 +237,8 @@ router.post('/:id/accept', async (req, res, next) => {
     const os = offer && await Shift.findById(offer.shift).lean();
     const cs = await Shift.findById(c.claimantShift).lean();
     if (!offer || !os || !cs) return res.status(409).json({ success: false, message: 'One of the shifts is gone.' });
+    const fitA = await fitProblem(offer, c.claimantShift, c.takeStart, c.takeEnd, c.giveStart, c.giveEnd, null);
+    if (fitA) return res.status(409).json({ success: false, message: fitA + ' Start the claim again with hours that fit.' });
     c.status = 'Agreed'; c.turn = meIsOwner ? 'claimant' : 'owner'; c.rounds += 1;
     c.snapshot = { offer: { start: offer.start, end: offer.end }, ownerShift: { id: String(os._id), updatedAt: os.updatedAt }, claimantShift: { id: String(cs._id), updatedAt: cs.updatedAt } };
     c.history.push({ at: new Date(), by: req.user._id, action: 'accepted', takeStart: c.takeStart, takeEnd: c.takeEnd, giveStart: c.giveStart, giveEnd: c.giveEnd });
@@ -322,7 +362,10 @@ router.post('/:id/confirm', async (req, res, next) => {
       }
     }
     res.json({ success: true, complete: done, pieces: ids });
-  } catch (e) { res.status(409).json({ success: false, message: e.message }); } finally { await session.endSession(); }
+  } catch (e) {
+    const dup = e && e.code === 11000;
+    res.status(409).json({ success: false, message: dup ? 'These hours would put two shifts on top of each other for the same person. Nothing was changed. Start the claim again with hours that fit.' : e.message });
+  } finally { await session.endSession(); }
 });
 
 module.exports = router;
