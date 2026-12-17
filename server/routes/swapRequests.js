@@ -123,7 +123,7 @@ router.post('/:id/accept', async (req, res) => {
       if(offered&&cairoStart(offered)<=new Date())return res.status(400).json({success:false,message:'Choose a future shift.'});
       if(offered&&await require('../models/MarketOffer').exists({shift:offered._id,status:{$in:['Open','Matched']}}))return res.status(409).json({success:false,message:'This shift has an active market offer.'});
       if(!offered) return res.status(400).json({success:false,message:'Choose your own confirmed working shift.'});
-      if(await SwapRequest.exists({$or:[{requesterShift:offered._id},{acceptorShift:offered._id}],status:{$in:['Open','Proposed','Accepted']}}))return res.status(409).json({success:false,message:'That shift already has a pending request.'});
+      if(await SwapRequest.exists({_id:{$ne:swap._id},$or:[{requesterShift:offered._id},{acceptorShift:offered._id}],status:{$in:['Open','Proposed','Accepted']}}))return res.status(409).json({success:false,message:'That shift already has a pending request.'});
       const update=await SwapRequest.updateOne({_id:swap._id,status:'Open'},{$set:{acceptor:req.user._id,acceptorShift:offered._id,status:'Proposed'}});
       if(!update.modifiedCount)return res.status(409).json({success:false,message:'Request changed; refresh.'});
       await notify(swap.requester._id,'swap_proposed','New exchange offer',`${req.user.name} Choose a shift to offer in return. The requester must accept before manager review.`,swap._id);
