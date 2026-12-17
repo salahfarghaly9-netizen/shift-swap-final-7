@@ -45,6 +45,10 @@ function weekStartOf(dstr) {
   return d.toISOString().slice(0, 10);
 }
 function dateOf(s) { return new Date(s.date).toISOString().slice(0, 10); }
+/* the wall clock the team reads, not UTC */
+function cairoHHMM(v) {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(v));
+}
 function hoursOf(s) {
   if (NO_HOURS.includes(s.type)) return 0;
   const [sh, sm] = String(s.startTime).split(':').map(Number);
@@ -319,7 +323,8 @@ router.post('/live/note', async (req, res) => {
     const anchorDate = new Date(shift.date);
     const at = v => {
       if (!v) return null;
-      if (/^\d{1,2}:\d{2}$/.test(String(v))) return new Date(+cairoStart({ date: anchorDate, startTime: v }));
+      const m = String(v).match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+      if (m) return new Date(+cairoStart({ date: anchorDate, startTime: m[1].padStart(2, '0') + ':' + m[2] }));
       const d = new Date(v);
       return isNaN(d.getTime()) ? null : d;
     };
@@ -635,8 +640,8 @@ async function buildReport(dept, from, to) {
     for (const n of (doc.notes || [])) {
       const start = new Date(n.happenedAt || n.createdAt);
       sheet.push({
-        date: dateOf(sh), person: nameOf(n.author), start: start.toISOString().slice(11, 16),
-        end: n.untilAt ? new Date(n.untilAt).toISOString().slice(11, 16) : '', hours: '',
+        date: dateOf(sh), person: nameOf(n.author), start: cairoHHMM(start),
+        end: n.untilAt ? cairoHHMM(n.untilAt) : '', hours: '',
         type: n.category || 'Other', source: n.status === 'resolved' ? 'Incident resolved' : 'Incident open',
         changedBy: nameOf(n.author),
         note: n.content + (n.action ? ' | Action: ' + n.action : '') + (n.status === 'resolved' ? '' : ' | still open')
