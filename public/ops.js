@@ -69,7 +69,7 @@
     const d = document.createElement('div');
     d.className = 'pg';
     d.id = 'pg-' + id;
-    d.innerHTML = '<div class="ph"><h2>' + E(title) + '</h2><p>' + E(sub) + '</p></div><div id="ops-' + id + '-body"></div>';
+    d.innerHTML = '<div class="ph" style="padding-top:0"><p style="margin:0">' + E(sub) + '</p></div><div id="ops-' + id + '-body"></div>';
     anchor.parentElement.appendChild(d);
   }
   makePage('live', 'Live board', 'Who is on shift now, the shift leader of each shift, and the marks for today.');
@@ -278,7 +278,7 @@
     const open = PART.openForm === o._id;
     let html = '<div class="op-card"><div class="op-row" style="border-bottom:0">' +
       '<div><div class="op-nm">' + E(ownerName) + '</div>' +
-      '<div class="op-meta">' + E(dayLabel(dstr(o.start))) + ' · ' + E(hhmm(o.start)) + '–' + E(hhmm(o.end)) + ' · ' + hh(o.end - o.start) + ' h offered</div></div>' +
+      '<div class="op-meta">' + E(dayLabel(dstr(o.start))) + ' · ' + E(hhmm(o.start)) + '–' + E(hhmm(o.end)) + ' · ' + Math.round((o.end - o.start) / 3600000 * 10) / 10 + ' h offered</div></div>' +
       '<div style="flex:1"></div>' +
       '<span class="op-pill">' + E(o.status) + '</span>' +
       (open ? '<button class="op-btn" onclick="opsCloseForm()">Cancel</button>' : '<button class="op-btn pri" onclick="opsOpenForm(\'' + o._id + '\')">Take part of it</button>') +
