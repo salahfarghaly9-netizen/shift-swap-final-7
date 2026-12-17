@@ -70,6 +70,18 @@ async function workOut(shift) {
   const byUser = {};
   for (const s of rows) { const k = String(s.user); (byUser[k] = byUser[k] || []).push(s); }
 
+  /* what a two-way swap needs: my own other shifts, and theirs further out */
+  const today = iso(new Date());
+  const horizon = addDays(today, 45);
+  const from = new Date(today + 'T00:00:00Z'), to = new Date(horizon + 'T23:59:59Z');
+  const myRows = await Shift.find({ user: shift.user, date: { $gte: from, $lte: to } }).lean();
+  const myOther = myRows.filter(s => !LEAVE.includes(s.type) && String(s._id) !== String(shift._id));
+  const myWeekRows = myOther.filter(s => { const d = iso(s.date); return d >= week && d <= addDays(week, 6); });
+  const myWeek = hours(myWeekRows.reduce((n, s) => n + (absEnd(s) - absStart(s)) / 60, 0));
+  const wide = ids.length ? await Shift.find({ user: { $in: ids }, date: { $gte: from, $lte: to } }).lean() : [];
+  const wideBy = {};
+  for (const s of wide) { const k = String(s.user); (wideBy[k] = wideBy[k] || []).push(s); }
+
   const past = ids.length ? await Swap.find({
     status: 'Approved',
     $or: [{ requester: shift.user, acceptor: { $in: ids } }, { requester: { $in: ids }, acceptor: shift.user }]
@@ -111,10 +123,32 @@ async function workOut(shift) {
     const withMe = partners[String(person._id)] || 0;
     if (withMe) reasons.push('Has swapped with you ' + withMe + (withMe === 1 ? ' time' : ' times') + ' before');
 
+    /* Shifts of theirs the requester could take in return, so this is a swap
+       and not just giving the shift away. */
+    const returns = [];
+    for (const t of (wideBy[String(person._id)] || [])) {
+      if (LEAVE.includes(t.type) || t.status !== 'Confirmed') continue;
+      if (iso(t.date) <= today) continue;
+      const ts = absStart(t), te = absEnd(t);
+      if (ts < targetEnd && targetStart < te) continue;
+      if (myOther.some(s => absStart(s) < te && ts < absEnd(s))) continue;
+      if (myOther.some(s => { const gap = Math.max(ts - absEnd(s), absStart(s) - te); return gap > 0 && gap < REST_HOURS * 60; })) continue;
+      const tHours = (te - ts) / 60;
+      returns.push({
+        id: String(t._id), date: iso(t.date), startTime: t.startTime, endTime: t.endTime, type: t.type,
+        hours: hours(tHours),
+        myWeekAfter: hours(myWeek - shiftHours + tHours),
+        theirWeekAfter: hours(before + shiftHours - tHours)
+      });
+    }
+    returns.sort((a, b) => Math.abs(a.myWeekAfter - TARGET_HOURS) - Math.abs(b.myWeekAfter - TARGET_HOURS) || a.date.localeCompare(b.date));
+    const best = returns.slice(0, 3);
+
     candidates.push({
       id: String(person._id), name: person.name,
       hoursBefore: before, hoursAfter: after, over, partners: withMe,
-      reasons, asked: asked.has(String(person._id))
+      reasons, asked: asked.has(String(person._id)),
+      returns: best, returnCount: returns.length
     });
   }
 
@@ -173,6 +207,23 @@ router.post('/:shiftId/ask', async (req, res, next) => {
       if (!fits[String(person._id)]) { refused.push({ name, reason: 'Not free for this shift any more.' }); continue; }
       const exists = await Swap.findOne({ requesterShift: shift._id, askedUser: person._id, status: { $in: ['Open', 'Proposed', 'Accepted'] } });
       if (exists) { refused.push({ name, reason: 'Already asked about this shift.' }); continue; }
+
+      /* A chosen return shift makes this a real exchange: both shifts are named
+         up front, the colleague accepts, then the requester confirms. */
+      const back = req.body.returnShiftId && String(person._id) === String(req.body.userId) ? await Shift.findOne({ _id: req.body.returnShiftId, user: person._id, status: 'Confirmed' }) : null;
+      if (req.body.returnShiftId && !back) { refused.push({ name, reason: 'That shift of theirs is no longer available.' }); continue; }
+      if (back) {
+        const swapEx = await Swap.create({
+          requester: shift.user, requesterShift: shift._id, mode: 'Exchange',
+          acceptor: person._id, acceptorShift: back._id, askedUser: person._id, urgency: 'Normal',
+          reason: 'Asked ' + name + ' directly for a two-way swap'
+        });
+        const lineEx = 'You were asked directly to swap: your ' + dayLabel(iso(back.date)) + ' ' + back.startTime + '-' + back.endTime +
+          ' for their ' + dayLabel(out.day) + ' ' + shift.startTime + '-' + shift.endTime + '. Open Swap to accept.';
+        await notify(person._id, 'swap_offer', 'Exchange request', lineEx, swapEx._id);
+        asked.push({ name, id: String(swapEx._id), mode: 'Exchange' });
+        continue;
+      }
 
       const swap = await Swap.create({
         requester: shift.user, requesterShift: shift._id, mode: 'Coverage', urgency: 'Urgent',
