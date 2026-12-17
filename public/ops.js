@@ -182,7 +182,12 @@
 
   /* Handover notes: the whole team reads them, the shift leader and the manager
      write them, and a note can be corrected or removed by its author or the manager. */
+  /* Shift notes wait for his approval of the design mocks: the endpoints are in
+     place, the screen shows nothing until this is switched on. */
+  const NOTES_VISIBLE = false;
+
   function notesBlock(s) {
+    if (!NOTES_VISIBLE) return '';
     const list = (s.notes || []).map(n => {
       const mine = n.mine || LIVE.isManager;
       return '<div class="op-note"><div class="op-nmeta">' + E(n.by) + ' · ' + new Date(n.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '</div>' +
