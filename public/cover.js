@@ -241,6 +241,12 @@
     } catch (e) { toast('error', e.message); if (btn) btn.disabled = false; }
   }
 
+  /* After a swap moves on, reload the page state so nothing keeps showing a
+     request that is already accepted or finished. */
+  async function refreshAll() {
+    try { if (typeof realReload === 'function') await realReload(); } catch (_) {}
+  }
+
   function showBanner(text) {
     const out = document.getElementById('cover-out');
     if (!out) return;
@@ -330,6 +336,7 @@
             const body = b.getAttribute('data-shift') ? { shiftId: b.getAttribute('data-shift') } : {};
             await api('/swaps/' + b.getAttribute('data-accept') + '/accept', { method: 'POST', body: JSON.stringify(body) });
             toast('success', 'Accepted — the other person confirms next');
+            await refreshAll();
             paintIncoming();
           } catch (e) { toast('error', e.message); b.disabled = false; b.textContent = 'Try again'; }
         };
@@ -340,6 +347,7 @@
           try {
             const r = await api('/swaps/' + b.getAttribute('data-confirm') + '/consent', { method: 'POST', body: JSON.stringify({}) });
             toast('success', r && r.auto ? 'Swap completed — both schedules are updated' : 'Confirmed — waiting for the manager');
+            await refreshAll();
             paintIncoming();
           } catch (e) { toast('error', e.message); b.disabled = false; b.textContent = 'Try again'; }
         };
