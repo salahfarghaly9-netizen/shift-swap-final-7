@@ -76,6 +76,7 @@ async function usersFor(claims) {
    still works after the slice moves. Without this the database refuses the final
    confirm with a raw duplicate-key error, long after the mistake was made. */
 const hitWindow = (a, b) => a[0] < b[1] && b[0] < a[1];
+const hhmm = ms => new Date(ms).toISOString().slice(11, 16);
 async function dayRanges(userId, dateStr, excludeIds, session) {
   const list = await Shift.find({ user: userId, date: new Date(dateStr + 'T00:00:00Z'), _id: { $nin: excludeIds || [] } }).session(session || null).lean();
   return list.map(range);
