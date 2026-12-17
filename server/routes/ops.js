@@ -381,13 +381,26 @@ async function buildReport(dept, from, to) {
     difference: imported[id] === undefined ? null : Math.round((hoursNow[id] - imported[id]) * 10) / 10
   }));
 
-  /* One table: the roster as it stands after every change, in date order. A row
-     that was touched says what touched it and who, in its own two columns - no
-     second block of log lines underneath. */
+  /* One table, one shape. The roster as it stands after every change, in date
+     order; every row - a shift or a change - carries the same nine fields. A
+     change that a roster row already shows is not repeated as a second line. */
   const sheet = roster.map(r => ({
     date: r.date, person: r.person, start: r.start, end: r.end, hours: r.hours,
-    kind: r.type + ' \u00b7 ' + r.source, changedBy: r.changedBy, note: r.note
+    type: r.type, source: r.source, changedBy: r.changedBy, note: r.note
   }));
+  const shown = new Set(roster.map(r => r.date + '|' + r.person + '|' + r.source));
+  for (const c of changes) {
+    const d = new Date(c.when).toISOString().slice(0, 10);
+    const key = d + '|' + (c.person || '-') + '|' + c.what;
+    if (shown.has(key)) continue;
+    shown.add(key);
+    sheet.push({
+      date: d, person: c.person || '-', start: '', end: '', hours: '',
+      type: '-', source: c.what, changedBy: c.who,
+      note: (c.from && c.from !== '-' ? c.from + ' -> ' : '') + c.to
+    });
+  }
+  sheet.sort((a, b) => (a.date === b.date ? String(a.start || '').localeCompare(String(b.start || '')) : (a.date < b.date ? -1 : 1)));
 
   return {
     department: dept, from, to,
@@ -425,15 +438,16 @@ router.get('/export', managerOnly, async (req, res, next) => {
     ws.columns = [
       { header: 'Date', key: 'date', width: 12 }, { header: 'Person', key: 'person', width: 26 },
       { header: 'Start', key: 'start', width: 8 }, { header: 'End', key: 'end', width: 8 },
-      { header: 'Hours', key: 'hours', width: 8 }, { header: 'Type / Source', key: 'kind', width: 26 },
-      { header: 'Changed by', key: 'changedBy', width: 22 }, { header: 'Note', key: 'note', width: 46 }
+      { header: 'Hours', key: 'hours', width: 8 }, { header: 'Type', key: 'type', width: 12 },
+      { header: 'Source', key: 'source', width: 16 }, { header: 'Changed by', key: 'changedBy', width: 22 },
+      { header: 'Note', key: 'note', width: 46 }
     ];
     ws.getRow(1).font = { bold: true };
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF3F6' } };
-    if (report.sheet.length) report.sheet.forEach(r => ws.addRow({ date: r.date, person: r.person, start: r.start, end: r.end, hours: r.hours === '' ? '' : r.hours, kind: r.kind, changedBy: r.changedBy, note: r.note }));
-    else ws.addRow({ date: '-', person: 'No shifts and no changes in this period', start: '-', end: '-', hours: '', kind: '-', changedBy: '-', note: '-' });
+    if (report.sheet.length) report.sheet.forEach(r => ws.addRow(r));
+    else ws.addRow({ date: '-', person: 'No shifts and no changes in this period', start: '-', end: '-', hours: '', type: '-', source: '-', changedBy: '-', note: '-' });
     ws.addRow([]);
-    ws.addRow({ date: 'Total', person: '', start: '', end: '', hours: report.stats.totalHoursNow, kind: report.stats.shiftCount + ' shifts', changedBy: '', note: report.department + ' \u00b7 ' + report.from + ' to ' + report.to + ' \u00b7 ' + report.changes.length + ' changes' });
+    ws.addRow({ date: 'Total', person: '', start: '', end: '', hours: report.stats.totalHoursNow, type: '', source: report.stats.shiftCount + ' shifts', changedBy: '', note: report.department + ' \u00b7 ' + report.from + ' to ' + report.to + ' \u00b7 ' + report.changes.length + ' changes' });
 
     const buf = await wb.xlsx.writeBuffer();
     const name = 'systo_' + slug(report.department) + '_' + p.from + '_to_' + p.to + '.xlsx';
