@@ -839,6 +839,32 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     return '<button class="ni" data-p="' + p + '" data-more="' + p + '"><span class="nic" data-v2="1">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[p] || ICONS.settings) + '</svg></span> ' + label + '</button>';
   }
+  /* Keep only the MORE items whose screen really exists, and drop the control
+     when none are left, so it can never sit there doing nothing. */
+  function wireMoreToggle(box) {
+    var list = box.querySelector('#v3-morelist');
+    var tog = box.querySelector('#v3-moretoggle');
+    if (!list || !tog) return;
+    Array.prototype.forEach.call(list.querySelectorAll('button[data-more]'), function (b) {
+      var p = b.getAttribute('data-more');
+      if (!document.getElementById('pg-' + p)) b.remove();
+    });
+    if (!list.querySelector('button[data-more]')) { tog.remove(); list.remove(); return; }
+    tog.onclick = function () { toggleMore(); };
+  }
+  function toggleMore(force) {
+    var list = document.getElementById('v3-morelist');
+    var tog = document.getElementById('v3-moretoggle');
+    if (!list || !tog) return false;
+    var open = list.style.display !== 'none';
+    var next = (typeof force === 'boolean') ? force : !open;
+    list.style.display = next ? 'block' : 'none';
+    tog.setAttribute('aria-expanded', String(next));
+    var caret = tog.querySelector('.navcaret');
+    if (caret) caret.textContent = next ? '\u25BE' : '\u25B8';
+    if (next) { try { list.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    return next;
+  }
   function buildDrawer() {
     var nav = document.querySelector('#sb .nav');
     if (!nav) return;
@@ -857,12 +883,17 @@ else window.addEventListener('load', () => setTimeout(install, 400));
         html += moreItem(x[0], x[1]);
       });
       THEN.forEach(function (x) { html += moreItem(x[0], x[1]); });
-      html += '<details class="navmore" style="margin-top:10px"><summary style="cursor:pointer;color:#c9dce4;font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:10px 0 8px">More</summary>';
+      /* MORE is a plain button that opens a list. It always shows a visible change
+         (the caret turns and the items appear), and it is removed entirely if there
+         is nothing real left to put under it. */
+      html += '<button type="button" class="ni navmorebtn" id="v3-moretoggle" aria-expanded="false" aria-controls="v3-morelist" style="margin-top:10px;justify-content:space-between;width:100%"><span>More</span><span class="navcaret" aria-hidden="true" style="margin-left:auto;font-size:11px;opacity:.85">\u25B8</span></button>';
+      html += '<div id="v3-morelist" style="display:none">';
       INMORE.forEach(function (x) { html += moreItem(x[0], x[1]); });
-      html += '</details>';
+      html += '</div>';
       box.innerHTML = html;
       box.dataset.role = want;
       nav.insertBefore(box, nav.firstChild);
+      wireMoreToggle(box);
       box.querySelectorAll('button[data-more]').forEach(function (b) {
         b.onclick = function () {
           var p = b.dataset.more;
@@ -928,9 +959,18 @@ else window.addEventListener('load', () => setTimeout(install, 400));
     b.innerHTML = '\u2630 More';
     /* Open on the first touch as well as on click, and stop the tap bubbling so
        nothing else can swallow it. */
-    b.onpointerdown = function (e) { if (e.cancelable) e.preventDefault(); openDrawer(); };
-    b.ontouchend = function (e) { e.preventDefault(); openDrawer(); };
-    b.onclick = function (e) { e.stopPropagation(); openDrawer(); };
+    /* Wide screens already show the sidebar, so the header button opens the same
+       MORE list instead of doing nothing. Narrow screens still get the drawer. */
+    var activate = function () {
+      if (window.innerWidth > 768 && document.getElementById('v3-moretoggle')) {
+        var tog = document.getElementById('v3-moretoggle');
+        toggleMore(true);
+        try { tog.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      } else { openDrawer(); }
+    };
+    b.onpointerdown = function (e) { if (e.cancelable) e.preventDefault(); activate(); };
+    b.ontouchend = function (e) { e.preventDefault(); activate(); };
+    b.onclick = function (e) { e.stopPropagation(); activate(); };
     bell.parentNode.insertBefore(b, bell);
   }
 

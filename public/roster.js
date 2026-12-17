@@ -264,7 +264,7 @@ window.cancelMarket=async function(id){
   try{await api('/market/'+id,{method:'DELETE'});await loadMarket();toast('success','Offer removed from the market');}catch(e){toast('error',e.message);}
 };
 
-{const link=document.createElement('link');link.rel='stylesheet';link.href='/design-v3.css?v=3';document.head.appendChild(link);const s3=document.createElement('script');s3.src='/design-v3.js?v=3';document.body.appendChild(s3);}
+{const link=document.createElement('link');link.rel='stylesheet';link.href='/design-v3.css?v=3';document.head.appendChild(link);const s3=document.createElement('script');s3.src='/design-v3.js?v=4';document.body.appendChild(s3);}
 
 /* The person who asked can cancel their own open request, from their own card.
    One clear action: the old small "Withdraw" link on the same card is hidden so
