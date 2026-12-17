@@ -92,8 +92,9 @@ async function workOut(shift) {
   const from = new Date(today + 'T00:00:00Z'), to = new Date(horizon + 'T23:59:59Z');
   const myRows = await Shift.find({ user: shift.user, date: { $gte: from, $lte: to } }).lean();
   const myOther = myRows.filter(s => !LEAVE.includes(s.type) && String(s._id) !== String(shift._id));
-  const myWeekRows = myOther.filter(s => { const d = iso(s.date); return d >= week && d <= addDays(week, 6); });
-  const myWeek = hours(myWeekRows.reduce((n, s) => n + (absEnd(s) - absStart(s)) / 60, 0));
+  const weekOf = d => sundayOf(String(d).slice(0, 10));
+  const inWeekOf = (d, w) => { const x = String(d).slice(0, 10); return x >= w && x <= addDays(w, 6); };
+  const sumHours = rows => hours(rows.filter(s => !LEAVE.includes(s.type)).reduce((n, s) => n + (absEnd(s) - absStart(s)) / 60, 0));
   const wide = ids.length ? await Shift.find({ user: { $in: ids }, date: { $gte: from, $lte: to } }).lean() : [];
   const wideBy = {};
   for (const s of wide) { const k = String(s.user); (wideBy[k] = wideBy[k] || []).push(s); }
@@ -150,11 +151,15 @@ async function workOut(shift) {
       if (myOther.some(s => absStart(s) < te && ts < absEnd(s))) continue;
       if (myOther.some(s => { const gap = Math.max(ts - absEnd(s), absStart(s) - te); return gap > 0 && gap < REST_HOURS * 60; })) continue;
       const tHours = (te - ts) / 60;
+      /* Each side is measured in the week it actually lands in: I take their shift
+         in that shift's week, they take mine in mine. */
+      const myWeekAfter = sumHours(myOther.filter(s => inWeekOf(s.date, weekOf(t.date)))) + tHours;
+      const theirWeekAfter = sumHours((wideBy[String(person._id)] || []).filter(s => String(s._id) !== String(t._id) && inWeekOf(s.date, week))) + shiftHours;
       returns.push({
         id: String(t._id), date: iso(t.date), startTime: t.startTime, endTime: t.endTime, type: t.type,
         hours: hours(tHours),
-        myWeekAfter: hours(myWeek - shiftHours + tHours),
-        theirWeekAfter: hours(before + shiftHours - tHours)
+        myWeekAfter: hours(myWeekAfter),
+        theirWeekAfter: hours(theirWeekAfter)
       });
     }
     returns.sort((a, b) => Math.abs(a.myWeekAfter - TARGET_HOURS) - Math.abs(b.myWeekAfter - TARGET_HOURS) || a.date.localeCompare(b.date));
