@@ -17,6 +17,7 @@ const Offer     = require('../models/MarketOffer');
 const Claim     = require('../models/MarketClaim');
 const Swap      = require('../models/SwapRequest');
 const { ShiftLeader, ShiftMark } = require('../models/LiveBoard');
+const ShiftNote = require('../models/ShiftNote');
 const { protect, managerOnly } = require('../middleware/auth');
 const { cairoStart, notify } = require('../services/notificationService');
 
@@ -113,7 +114,14 @@ router.get('/live', async (req, res, next) => {
     const nameOf = id => (people.find(p => String(p._id) === String(id)) || {}).name || 'Employee';
     const leaders = await ShiftLeader.find({ department: deptRe, date: { $in: days } }).lean();
     const marks = await ShiftMark.find({ department: deptRe, date: { $in: days } }).lean();
+    /* Shift notes are handover information: everyone in the department reads them,
+       while only the shift leader and the manager write them. */
+    const noteDocs = await ShiftNote.find({ shift: { $in: shifts.map(x => x._id) } }).lean();
     const me = String(req.user._id);
+    const notesOf = (shiftId) => {
+      const doc = noteDocs.find(n => String(n.shift) === String(shiftId));
+      return doc ? (doc.notes || []).map(n => ({ id: String(n._id), text: n.content, by: nameOf(n.author), byId: String(n.author), at: n.createdAt, mine: String(n.author) === me })) : [];
+    };
     const isManager = req.user.role === 'manager';
 
     const rows = shifts.map(s => {
@@ -128,7 +136,8 @@ router.get('/live', async (req, res, next) => {
         startTime: s.startTime, endTime: s.endTime, hours: hoursOf(s), type: s.type, status: s.status,
         start, end, onNow: start <= now && now < end, upcoming: start > now, ended: end <= now,
         leader: lead ? { id: String(lead.user), name: nameOf(lead.user) } : null,
-        canMark: !!canMark, mine,
+        canMark: !!canMark, canNote: !!canMark, mine,
+        notes: notesOf(s._id),
         /* the mark is only ever included for the leader of that shift and managers */
         mark: canMark && mark ? { id: String(mark._id), kind: mark.kind, minutes: mark.minutes, note: mark.note || '', by: nameOf(mark.markedBy), at: mark.markedAt } : null
       };
@@ -263,6 +272,62 @@ router.get('/rollup', managerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* ---- shift notes on the live board ---- */
+router.post('/live/note', async (req, res) => {
+  try {
+    const shift = await Shift.findById(req.body.shiftId);
+    if (!shift) return res.status(404).json({ success: false, message: 'Shift not found.' });
+    const dateStr = dateOf(shift);
+    const lead = await leaderFor(shift.department, dateStr, shift.startTime, shift.endTime);
+    if (req.user.role !== 'manager' && !(lead && String(lead.user) === String(req.user._id))) {
+      return res.status(403).json({ success: false, message: 'Only the shift leader of this shift or the manager can write a note on it.' });
+    }
+    const text = String(req.body.text || '').trim().slice(0, 1000);
+    if (!text) return res.status(400).json({ success: false, message: 'Write the note first.' });
+    let doc = await ShiftNote.findOne({ shift: shift._id });
+    if (!doc) doc = new ShiftNote({ shift: shift._id, notes: [] });
+    doc.notes.push({ content: text, author: req.user._id });
+    doc.lastUpdated = new Date();
+    await doc.save();
+    const note = doc.notes[doc.notes.length - 1];
+    res.status(201).json({ success: true, note: { id: String(note._id), text: note.content, by: req.user.name, at: note.createdAt, mine: true } });
+  } catch (e) { res.status(409).json({ success: false, message: e.message }); }
+});
+
+router.patch('/live/note/:shiftId/:noteId', async (req, res, next) => {
+  try {
+    const doc = await ShiftNote.findOne({ shift: req.params.shiftId });
+    const note = doc && doc.notes.id(req.params.noteId);
+    if (!note) return res.status(404).json({ success: false, message: 'Note not found.' });
+    if (String(note.author) !== String(req.user._id) && req.user.role !== 'manager') {
+      return res.status(403).json({ success: false, message: 'Only the person who wrote the note or the manager can change it.' });
+    }
+    const text = String(req.body.text || '').trim().slice(0, 1000);
+    if (!text) return res.status(400).json({ success: false, message: 'The note cannot be empty.' });
+    note.editHistory.push({ content: note.content, editedAt: new Date() });
+    note.content = text;
+    note.updatedAt = new Date();
+    doc.lastUpdated = new Date();
+    await doc.save();
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
+router.delete('/live/note/:shiftId/:noteId', async (req, res, next) => {
+  try {
+    const doc = await ShiftNote.findOne({ shift: req.params.shiftId });
+    const note = doc && doc.notes.id(req.params.noteId);
+    if (!note) return res.status(404).json({ success: false, message: 'Note not found.' });
+    if (String(note.author) !== String(req.user._id) && req.user.role !== 'manager') {
+      return res.status(403).json({ success: false, message: 'Only the person who wrote the note or the manager can delete it.' });
+    }
+    note.deleteOne();
+    doc.lastUpdated = new Date();
+    await doc.save();
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
 /* ================= EXPORT AND STATISTICS ================= */
 /* A readable "what changed" for the audit rows that touch one shift. */
 function shiftChangeText(a) {
@@ -283,6 +348,7 @@ async function buildReport(dept, from, to) {
   const shifts = await Shift.find({ department: deptMatch(dept), date: { $gte: d0, $lte: d1 } }).sort({ date: 1, startTime: 1 }).lean();
   const shiftIds = shifts.map(s => s._id);
   const marks = await ShiftMark.find({ shift: { $in: shiftIds } }).lean();
+  const noteDocs = await ShiftNote.find({ shift: { $in: shiftIds } }).lean();
   const claims = await Claim.find({ status: 'Completed', completedAt: { $gte: d0, $lte: new Date(d1.getTime() + DAY_MS - 1) } }).lean();
   const swaps = await Swap.find({ status: 'Completed', mode: 'Exchange', updatedAt: { $gte: d0, $lte: new Date(d1.getTime() + DAY_MS - 1) } }).lean();
   const audits = await Audit.find({ createdAt: { $gte: d0, $lte: new Date(d1.getTime() + DAY_MS - 1) }, action: { $in: ['roster_published', 'shift_created', 'shift_updated', 'shift_deleted', 'market_exchange_approved', 'team_week_published', 'shift_leader_set'] } }).sort({ createdAt: -1 }).lean();
@@ -292,6 +358,7 @@ async function buildReport(dept, from, to) {
   marks.forEach(m => ids.add(String(m.markedBy)));
   claims.forEach(c => { ids.add(String(c.owner)); ids.add(String(c.claimant)); });
   audits.forEach(a => a.actor && ids.add(String(a.actor)));
+  noteDocs.forEach(n => (n.notes || []).forEach(x => ids.add(String(x.author))));
   const users = await User.find({ _id: { $in: [...ids] } }).select('name').lean();
   const nameOf = id => (users.find(u => String(u._id) === String(id)) || {}).name || 'Employee';
 
@@ -317,6 +384,13 @@ async function buildReport(dept, from, to) {
       source = 'Swap back'; changedBy = 'both confirmed'; note = 'hours given back to ' + giveByKey[key].other;
     } else if (swapShifts.has(String(s._id))) {
       source = 'Swap'; changedBy = 'both confirmed'; note = 'exchanged hours';
+    }
+    /* Handover notes ride on the same row, one line, so the table keeps one shape. */
+    const doc = noteDocs.find(n => String(n.shift) === String(s._id));
+    if (doc && (doc.notes || []).length) {
+      const line = doc.notes.map(n => new Date(n.createdAt).toISOString().slice(11, 16) + ' ' + nameOf(n.author) + ': ' + n.content).join(' ; ');
+      note = (note === 'original roster' ? '' : note + ' | ') + line;
+      if (source === 'Imported') { changedBy = nameOf(doc.notes[0].author); }
     }
     return {
       date: dateOf(s), person: nameOf(s.user), start: s.startTime, end: s.endTime,
