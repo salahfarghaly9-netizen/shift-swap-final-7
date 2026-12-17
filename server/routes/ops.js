@@ -111,6 +111,8 @@ router.get('/live', async (req, res, next) => {
     const now = Date.now();
     const userIds = [...new Set(shifts.map(s => String(s.user)))];
     const people = await User.find({ _id: { $in: userIds } }).select('name role department membership isActive').lean();
+    /* the manager writes incidents too, so their name must resolve even when they hold no shift */
+    if (!people.some(p => String(p._id) === String(req.user._id))) people.push({ _id: req.user._id, name: req.user.name });
     const nameOf = id => (people.find(p => String(p._id) === String(id)) || {}).name || 'Employee';
     const leaders = await ShiftLeader.find({ department: deptRe, date: { $in: days } }).lean();
     const marks = await ShiftMark.find({ department: deptRe, date: { $in: days } }).lean();
@@ -439,7 +441,7 @@ router.get('/handover', async (req, res, next) => {
 });
 
 /* ---- weekly incidents ---- */
-router.get('/weekly', leaderOrManager, async (req, res, next) => {
+router.get('/weekly', managerOnly, async (req, res, next) => {
   try {
     const dept = departmentOf(req);
     const base = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.week || '')) ? String(req.query.week) : cairoToday();
