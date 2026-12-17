@@ -340,7 +340,7 @@
     const c = h.counts;
     return '<div class="op-card" style="border-color:#0f766e">' +
       '<div class="op-h">End of shift · ' + E(dayLabel(h.shift.date)) + ' · ' + E(h.shift.startTime) + '–' + E(h.shift.endTime) + '</div>' +
-      '<div class="op-s">' + E(h.shift.department) + ' · the handover the next leader starts from.</div>' +
+      '<div class="op-s">' + E(String(h.shift.department || '').charAt(0).toUpperCase() + String(h.shift.department || '').slice(1)) + ' · the handover the next leader starts from.</div>' +
       '<div class="op-tiles">' +
       '<div class="op-tile"><div class="op-tn">' + c.late + '</div><div class="op-tl">Late</div></div>' +
       '<div class="op-tile"><div class="op-tn">' + c.absent + '</div><div class="op-tl">Absent</div></div>' +
@@ -403,7 +403,7 @@
       html += '<div class="op-card"><div class="op-h">Starting later today</div>' + later.map(s => shiftRow(s, true)).join('') + '</div>';
     }
     if (done.length) {
-      html += '<div class="op-card"><div class="op-h">Finished earlier today</div><div class="op-s">Mark someone here if they were late or did not come.</div>' + done.map(s => shiftRow(s, true)).join('') + '</div>';
+      html += '<div class="op-card"><div class="op-h">Finished earlier</div><div class="op-s">Mark someone here if they were late or did not come.</div>' + done.map(s => shiftRow(s, true)).join('') + '</div>';
     }
 
     if (LIVE.isManager && ROLL) {
