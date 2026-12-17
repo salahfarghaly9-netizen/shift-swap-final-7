@@ -303,8 +303,8 @@
       category: (NOTE_DRAFT[shiftId] || {}).category || 'Other',
       text: text.trim(),
       action: (document.getElementById('noteact-' + shiftId) || {}).value || '',
-      from: timeToday((document.getElementById('noteat-' + shiftId) || {}).value),
-      until: timeToday((document.getElementById('noteuntil-' + shiftId) || {}).value),
+      from: (document.getElementById('noteat-' + shiftId) || {}).value || '',
+      until: (document.getElementById('noteuntil-' + shiftId) || {}).value || '',
       urgent: !!(document.getElementById('noteurgent-' + shiftId) || {}).checked,
       photo: (NOTE_DRAFT[shiftId] || {}).photo || ''
     };
