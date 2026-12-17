@@ -314,8 +314,18 @@ router.post('/live/note', async (req, res) => {
     const text = String(req.body.text || '').trim().slice(0, 1000);
     if (!text) return res.status(400).json({ success: false, message: 'Say what happened first.' });
     const category = CATEGORIES.includes(req.body.category) ? req.body.category : 'Other';
-    const from = req.body.from ? new Date(req.body.from) : new Date();
-    const until = req.body.until ? new Date(req.body.until) : null;
+    /* an incident time is a Cairo wall clock on the shift's own date, so a note
+       written about last night's shift keeps last night's date */
+    const anchorDate = new Date(shift.date);
+    const at = v => {
+      if (!v) return null;
+      if (/^\d{1,2}:\d{2}$/.test(String(v))) return new Date(+cairoStart({ date: anchorDate, startTime: v }));
+      const d = new Date(v);
+      return isNaN(d.getTime()) ? null : d;
+    };
+    const from = at(req.body.from) || new Date();
+    let until = at(req.body.until);
+    if (until && until.getTime() <= from.getTime()) until = new Date(until.getTime() + DAY_MS);
     let doc = await ShiftNote.findOne({ shift: shift._id });
     if (!doc) doc = new ShiftNote({ shift: shift._id, notes: [] });
     doc.notes.push({
