@@ -122,13 +122,14 @@
     return b;
   }
   function placeNav() {
-    /* the live board is the first thing in the menu: the whole team opens it to see
-       who is on shift, so it sits above Dashboard and the More list does not repeat it */
+    /* the live board sits right under Dashboard, out of the Management group at the
+       bottom, so the whole team finds it without scrolling */
     const main = document.getElementById('v3-morebox');
     if (main && !main.querySelector('.ni[data-p="live"]')) {
       const dash = main.querySelector('.ni[data-p="dash"]');
       const b = makeNavBtn('live', 'Live board', '🟢');
-      if (dash) main.insertBefore(b, dash); else main.appendChild(b);
+      if (dash && dash.nextSibling) main.insertBefore(b, dash.nextSibling);
+      else if (dash) main.appendChild(b); else main.appendChild(b);
     }
     NAV.forEach(([p, label, icon]) => {
       if (p === 'live') {
@@ -781,12 +782,6 @@
     if (on === 'pg-incidents') loadIncidents();
   }, 600);
 
-  /* after signing in the app lands on the dashboard; the team starts on the live
-     board instead, which answers "who is on shift" without a click */
-  setTimeout(() => {
-    const on = (document.querySelector('.pg.on') || {}).id;
-    if (on === 'pg-dash' && typeof window.go === 'function') window.go('live');
-  }, 1100);
   /* ================= WEEKLY INCIDENTS ================= */
   let WEEK = null;
   async function loadIncidents() {
