@@ -11,7 +11,7 @@
    holds the database connection and the mail provider. */
 const zlib = require('zlib');
 const mongoose = require('mongoose');
-const { sendMailAttachment, providerInfo } = require('./mailer');
+const { sendMail, sendMailAttachment, providerInfo } = require('./mailer');
 
 const RUN_AT_HOUR = 2, RUN_AT_MINUTE = 17;   /* Cairo wall clock */
 let timer = null, lastRun = null, running = false, lastDump = null;
@@ -108,15 +108,27 @@ async function runBackup(opts) {
     if (!o.noMail) {
       if (!recipients.length) throw new Error('No manager email address to send the backup to.');
       const prov = await providerInfo();
-      if (prov.provider === 'apps_script') {
-        throw new Error('The active mail provider is the Apps Script relay, which cannot carry attachments. Switch the provider to Brevo, Resend or SMTP first.');
+      const b64 = info.gz.toString('base64');
+      const canAttach = prov.provider === 'brevo' || prov.provider === 'resend' || prov.provider === 'smtp';
+      if (canAttach) {
+        await sendMailAttachment(recipients[0], subject, text, {
+          filename: 'systo-' + stamp + '.json.gz',
+          base64: b64,
+          contentType: 'application/gzip'
+        });
+        mail = 'sent as an attachment to ' + recipients[0];
+      } else {
+        /* The Apps Script relay cannot carry an attachment, so the dump travels
+           inside the message body as base64 between two markers. Same bytes,
+           only clumsier to handle at the other end. */
+        const lines = b64.replace(/(.{76})/g, '$1\n');
+        await sendMail(recipients[0], subject, text +
+          '\n\nThe backup itself is in this message below, base64 of the gzipped JSON.\n' +
+          'Copy everything between the two markers into a file named systo-' + stamp + '.json.gz.b64,\n' +
+          'then run:  base64 -d systo-' + stamp + '.json.gz.b64 > systo-' + stamp + '.json.gz  and continue with step 2 above.\n\n' +
+          '-----BEGIN SYSTO BACKUP-----\n' + lines + '\n-----END SYSTO BACKUP-----');
+        mail = 'sent in the message body (no attachment) to ' + recipients[0];
       }
-      await sendMailAttachment(recipients[0], subject, text, {
-        filename: 'systo-' + stamp + '.json.gz',
-        base64: info.gz.toString('base64'),
-        contentType: 'application/gzip'
-      });
-      mail = 'sent to ' + recipients[0];
       lastDump = { gz: info.gz, stamp, at: startedAt.toISOString() };
     }
     lastRun = {
