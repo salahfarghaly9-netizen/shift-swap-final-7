@@ -190,8 +190,13 @@
         (mine ? '<div style="margin-top:4px"><button class="op-btn" onclick="opsEditNote(\'' + s.id + '\',\'' + n.id + '\')">Edit</button> <button class="op-btn" onclick="opsDeleteNote(\'' + s.id + '\',\'' + n.id + '\')">Delete</button></div>' : '') +
         '</div>';
     }).join('');
+    /* One box, one time that already says now: fast enough to write mid-shift on a phone. */
+    const now = new Date();
+    const hhmmNow = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
     const form = s.canNote
-      ? '<div class="op-noteform"><input class="op-in" id="note-' + s.id + '" style="flex:1;min-width:220px" placeholder="Add a note about this shift: what happened, what the next shift needs to know"><button class="op-btn pri" onclick="opsAddNote(\'' + s.id + '\')">Add note</button></div>'
+      ? '<div class="op-noteform"><input class="op-in" type="time" id="noteat-' + s.id + '" value="' + hhmmNow + '" style="width:96px" title="When it happened">' +
+        '<input class="op-in" id="note-' + s.id + '" style="flex:1;min-width:200px" placeholder="What happened, roughly when, and what you did about it">' +
+        '<button class="op-btn pri" onclick="opsAddNote(\'' + s.id + '\')">Add note</button></div>'
       : '';
     return '<div class="op-notes">' + (list || '<div class="op-meta">No notes on this shift yet.</div>') + form + '</div>';
   }
@@ -270,9 +275,17 @@
   };
   window.opsAddNote = async function (shiftId) {
     const box = document.getElementById('note-' + shiftId);
+    const timeBox = document.getElementById('noteat-' + shiftId);
     const text = box ? box.value.trim() : '';
     if (!text) { alert('Write the note first.'); return; }
-    try { await api('/ops/live/note', { method: 'POST', body: JSON.stringify({ shiftId, text }) }); await loadLive(); }
+    let at = null;
+    if (timeBox && timeBox.value) {
+      const d = new Date();
+      const parts = timeBox.value.split(':').map(Number);
+      d.setHours(parts[0] || 0, parts[1] || 0, 0, 0);
+      at = d.toISOString();
+    }
+    try { await api('/ops/live/note', { method: 'POST', body: JSON.stringify({ shiftId, text, at }) }); await loadLive(); }
     catch (e) { alert(e.message); }
   };
   window.opsEditNote = async function (shiftId, noteId) {
