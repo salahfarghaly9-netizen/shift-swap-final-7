@@ -38,7 +38,8 @@ router.get('/', async (req, res) => {
 
 router.post('/', managerOnly, [
   body('userId').notEmpty(), body('date').isISO8601(),
-  body('startTime').matches(/^\d{2}:\d{2}$/), body('endTime').matches(/^\d{2}:\d{2}$/),
+  body('startTime').matches(/^\d{2}:00$/).withMessage('Start time must be on the whole hour - no half hours.'),
+  body('endTime').matches(/^\d{2}:00$/).withMessage('End time must be on the whole hour - no half hours.'),
   body('department').notEmpty(), body('type').isIn(['Morning','Afternoon','Night','Half']),
 ], async (req, res) => {
   const errs = validationResult(req);
@@ -65,6 +66,11 @@ router.patch('/:id', async (req, res) => {
     const isOwner = shift.user.toString()===req.user._id.toString();
     if (!isOwner&&req.user.role!=='manager') return res.status(403).json({success:false,message:'Not authorised'});
     const before=shift.toObject();
+    /* Shift times are whole hours only: reject half hours on edit too. */
+    for (const k of ['startTime','endTime']) {
+      if (req.body[k]!==undefined && !/^\d{2}:00$/.test(String(req.body[k])))
+        return res.status(400).json({success:false,message:'Times must be on the whole hour - no half hours.'});
+    }
     const allowed = req.user.role==='manager' ? ['status','startTime','endTime','date','department','type','notes'] : ['notes'];
     allowed.forEach(k => { if(req.body[k]!==undefined) shift[k]=req.body[k]; });
     await shift.save();
