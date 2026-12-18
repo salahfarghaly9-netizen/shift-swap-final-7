@@ -573,6 +573,12 @@ router.get('/weekly', managerOnly, async (req, res, next) => {
 
 
 
+
+/* A deliberate server error, so the manager can see the alert arrive. */
+router.post('/error-test', managerOnly, async (req, res, next) => {
+  next(new Error('Test error raised on purpose from the Live board to check error monitoring.'));
+});
+
 /* ---- backups: the dump leaves the server by email, once a day ---- */
 router.get('/backup/status', managerOnly, async (req, res) => {
   res.json({ success: true, ...backup.status() });
