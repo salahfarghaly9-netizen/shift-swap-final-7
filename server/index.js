@@ -68,6 +68,12 @@ app.get('*', (_req, res) => res.sendFile(path.join(publicDir, 'index.html')));
 // eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {
   console.error('[ERROR]', err.message);
+  /* A server error also reaches the manager by email, rate-limited inside
+     errorAlert: route, status, error text and a count, never request contents. */
+  try {
+    const status = err.status || 500;
+    if (status >= 500) require('./services/errorAlert').reportError(_req, err, status).catch(() => {});
+  } catch (e) { /* never let the alert break the response */ }
   if (err.name==='ValidationError') return res.status(400).json({success:false,message:Object.values(err.errors).map(e=>e.message).join(', ')});
   if (err.code===11000) return res.status(409).json({success:false,message:`${Object.keys(err.keyValue||{})[0]||'field'} already exists`});
   if (['JsonWebTokenError','TokenExpiredError'].includes(err.name)) return res.status(401).json({success:false,message:'Session expired — please log in again'});
