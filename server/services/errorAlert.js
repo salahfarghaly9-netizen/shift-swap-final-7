@@ -14,7 +14,7 @@
 const { sendMail } = require('./mailer');
 
 const WINDOW_MS = 15 * 60 * 1000;
-let windowStart = 0, suppressed = 0, lastSentAt = null, lastError = null, lastAttempt = null;
+let windowStart = 0, suppressed = 0, lastSentAt = null, lastError = null, lastAttempt = null, lastSubject = null, lastBody = null;
 
 /* Keep only the shape of the route: no ids, no query, nothing user-supplied. */
 function safeRoute(req) {
@@ -55,7 +55,10 @@ async function reportError(req, err, status) {
     'Open the app: https://shift-swap-2-production.up.railway.app'
   ].filter(Boolean).join('\n');
   try {
-    await sendMail(recipients[0], 'Systo error: ' + route + ' (' + status + ')', body);
+    const subject = 'Systo error: ' + route + ' (' + status + ')';
+  await sendMail(recipients[0], subject, body);
+  lastSubject = subject;
+  lastBody = body;
     windowStart = now;
     suppressed = 0;
     lastSentAt = new Date(now).toISOString();
@@ -79,7 +82,7 @@ async function managerEmails() {
 }
 
 function status() {
-  return { lastSentAt, lastError, lastAttempt, suppressedSinceWindowStart: suppressed, windowMinutes: WINDOW_MS / 60000 };
+  return { lastSentAt, lastError, lastAttempt, lastSubject, lastBody, suppressedSinceWindowStart: suppressed, windowMinutes: WINDOW_MS / 60000 };
 }
 
 module.exports = { reportError, status, safeRoute, safeText };
