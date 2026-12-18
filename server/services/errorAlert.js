@@ -41,14 +41,19 @@ async function reportError(req, err, status) {
   const recipients = await managerEmails();
   if (!recipients.length) { lastAttempt = { at: new Date(now).toISOString(), sent: false, reason: 'no manager address' }; return { sent: false, reason: 'no manager address' }; }
   const route = safeRoute(req);
-  const text = safeText(err && err.message);
+  /* A fixed summary, never the raw exception text: the name, then one short
+     sanitised line, cut off, because an exception can quote a name or a value
+     from the request it came from. */
+  const errName = String((err && err.name) || 'Error').slice(0, 40);
+  const rawText = safeText(err && err.message);
+  const text = rawText ? rawText.slice(0, 120) + (rawText.length > 120 ? '…' : '') : 'no message';
   const body = [
     'Systo reported a server error.',
     '',
     'When: ' + new Date(now).toISOString() + ' (' + new Date(now).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' }) + ' Cairo)',
     'What: ' + String((req && req.method) || 'GET') + ' ' + route,
     'Status: ' + status,
-    'Error: ' + (text || 'no message'),
+    'Error: ' + errName + ' — ' + text,
     suppressed ? 'Folded into this message: ' + suppressed + ' more error(s) in the last 15 minutes.' : '',
     '',
     'No request contents, no personal data and no database rows are included in this message, by design.',
@@ -62,7 +67,7 @@ async function reportError(req, err, status) {
     windowStart = now;
     suppressed = 0;
     lastSentAt = new Date(now).toISOString();
-    lastError = { route, status, text, at: lastSentAt };
+    lastError = { route, status, name: errName, text, at: lastSentAt };
     lastAttempt = { at: lastSentAt, sent: true, to: recipients[0], route, status };
     return { sent: true, to: recipients[0], route, status };
   } catch (e) {
