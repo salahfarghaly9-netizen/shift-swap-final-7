@@ -30,7 +30,7 @@ const EXCLUDE = ['icd10codes', 'googletokens', 'passwordresets', 'passwordresett
 
 /* Fields removed from every document, by name, at any depth: password hashes,
    calendar and sign-in tokens, device push keys, API keys, secrets. */
-const SECRET_FIELD = /(password|passwd|hash|token|secret|api[-_]?key|private[-_]?key|^otp$|twofactor|mfa|recovery|credential|authorization|cookie|pushsubscriptions)/i;
+const SECRET_FIELD = /(pass|hash|token|secret|api[-_]?key|private[-_]?key|^otp$|twofactor|mfa|recovery|credential|authorization|cookie|pushsubscriptions|deliverykey)/i;
 
 let timer = null, lastRun = null, running = false, lastDump = null;
 
@@ -75,6 +75,11 @@ function scrub(doc, removed, depth) {
     } else if (doc[key] && typeof doc[key] === 'object') {
       scrub(doc[key], removed, depth + 1);
     }
+  }
+  /* a mail-server block carries a login name next to its password */
+  if (doc.host && doc.port && typeof doc.user === 'string') {
+    delete doc.user;
+    removed.add('user (mail login)');
   }
   return doc;
 }
