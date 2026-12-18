@@ -14,7 +14,7 @@
 const { sendMail } = require('./mailer');
 
 const WINDOW_MS = 15 * 60 * 1000;
-let windowStart = 0, suppressed = 0, lastSentAt = null, lastError = null;
+let windowStart = 0, suppressed = 0, lastSentAt = null, lastError = null, lastAttempt = null;
 
 /* Keep only the shape of the route: no ids, no query, nothing user-supplied. */
 function safeRoute(req) {
@@ -37,9 +37,9 @@ function safeText(message) {
 
 async function reportError(req, err, status) {
   const now = Date.now();
-  if (now - windowStart < WINDOW_MS) { suppressed += 1; return { sent: false, reason: 'rate limited' }; }
+  if (now - windowStart < WINDOW_MS) { suppressed += 1; lastAttempt = { at: new Date(now).toISOString(), sent: false, reason: 'rate limited' }; return { sent: false, reason: 'rate limited' }; }
   const recipients = await managerEmails();
-  if (!recipients.length) return { sent: false, reason: 'no manager address' };
+  if (!recipients.length) { lastAttempt = { at: new Date(now).toISOString(), sent: false, reason: 'no manager address' }; return { sent: false, reason: 'no manager address' }; }
   const route = safeRoute(req);
   const text = safeText(err && err.message);
   const body = [
@@ -60,10 +60,12 @@ async function reportError(req, err, status) {
     suppressed = 0;
     lastSentAt = new Date(now).toISOString();
     lastError = { route, status, text, at: lastSentAt };
+    lastAttempt = { at: lastSentAt, sent: true, to: recipients[0], route, status };
     return { sent: true, to: recipients[0], route, status };
   } catch (e) {
     /* if the mail path itself is what broke, say so on the server log only */
     console.error('error alert could not be sent:', e.message);
+    lastAttempt = { at: new Date(now).toISOString(), sent: false, reason: e.message };
     return { sent: false, reason: e.message };
   }
 }
@@ -77,7 +79,7 @@ async function managerEmails() {
 }
 
 function status() {
-  return { lastSentAt, lastError, suppressedSinceWindowStart: suppressed, windowMinutes: WINDOW_MS / 60000 };
+  return { lastSentAt, lastError, lastAttempt, suppressedSinceWindowStart: suppressed, windowMinutes: WINDOW_MS / 60000 };
 }
 
 module.exports = { reportError, status, safeRoute, safeText };
