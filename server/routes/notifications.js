@@ -14,6 +14,18 @@ router.put('/settings',async(req,res)=>{
  await require('../models/User').updateOne({_id:req.user._id},update);res.json({success:true});
 });
 router.get('/email-settings',managerOnly,async(req,res)=>{const cfg=await mailer.getSmtp(true);res.json({success:true,settings:cfg?{enabled:!!cfg.enabled,host:cfg.host||'',port:cfg.port||465,user:cfg.user||'',from:cfg.from||'',hasPassword:!!cfg.passEnc}:null});});
+/* Remove the stored SMTP block entirely. The app sends through the HTTPS relay,
+   so nothing here needs to keep a mail login or a mail password at rest. */
+router.delete('/email-settings',managerOnly,async(req,res)=>{
+  try{
+    const Setting=require('../models/AppSetting');
+    const before=await mailer.getSmtp(true);
+    await Setting.deleteOne({key:'smtp'});
+    await mailer.getSmtp(true); /* drop it from the cache too */
+    await Audit.create({actor:req.user._id,action:'smtp_settings_removed',resource:'smtp',after:{hadHost:!!(before&&before.host),hadPassword:!!(before&&before.passEnc)}});
+    res.json({success:true,removed:!!before});
+  }catch(e){res.status(400).json({success:false,message:e.message});}
+});
 router.put('/email-settings',managerOnly,async(req,res)=>{
  try{
   const b=req.body||{};
