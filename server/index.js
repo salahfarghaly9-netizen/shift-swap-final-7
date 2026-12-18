@@ -51,11 +51,26 @@ app.use('/api/record', require('./routes/record'));
 app.use('/api/coverage', require('./routes/coverage'));
 app.use('/api/replacements', require('./routes/replacements'));
 
-app.get('/api/health', (_req, res) => res.json({
-  success:true, app:'Nextcare — Shift Swap System',
-  designer:'Salah Farghaly', email:'salahfarghaly9@gmail.com',
-  env:process.env.NODE_ENV||'development', time:new Date().toISOString()
-}));
+/* A 200 here means the app can also reach its database, not just that the
+   process is listening. The outside uptime check treats any other status as an
+   outage, so a service that is up while MongoDB is unreachable now fails this
+   route instead of looking healthy. */
+app.get('/api/health', async (_req, res) => {
+  const mongoose = require('mongoose');
+  let db = 'down';
+  try {
+    if (mongoose.connection.readyState !== 1) throw new Error('not connected');
+    await mongoose.connection.db.admin().ping();
+    db = 'up';
+  } catch (e) {
+    return res.status(503).json({ success:false, db, app:'Nextcare — Shift Swap System',
+      env:process.env.NODE_ENV||'development', time:new Date().toISOString(),
+      message:'database not reachable' });
+  }
+  res.json({ success:true, db, app:'Nextcare — Shift Swap System',
+    designer:'Salah Farghaly', email:'salahfarghaly9@gmail.com',
+    env:process.env.NODE_ENV||'development', time:new Date().toISOString() });
+});
 
 const publicDir = path.join(__dirname, '..', 'public');
 app.get('/reset.html', (_req,res) => {
