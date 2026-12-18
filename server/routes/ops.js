@@ -574,6 +574,12 @@ router.get('/weekly', managerOnly, async (req, res, next) => {
 
 
 
+
+router.get('/error-alert/status', managerOnly, async (req, res) => {
+  const s = require('../services/errorAlert').status();
+  res.json({ success: true, ...s });
+});
+
 /* A deliberate server error, so the manager can see the alert arrive. */
 router.post('/error-test', managerOnly, async (req, res, next) => {
   next(new Error('Test error raised on purpose from the Live board to check error monitoring.'));
