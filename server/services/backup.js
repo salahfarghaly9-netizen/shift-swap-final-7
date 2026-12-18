@@ -247,6 +247,9 @@ async function runBackup(opts) {
       filename: 'systo-' + stamp + '.json.gz.enc',
       encrypted: true,
       bytes: payload.length, gzBytes: info.gz.length, jsonBytes: info.jsonBytes, sha256: digest,
+      /* the exact encrypted bytes that went into the mail, so the copy can be proved
+         by decrypting it somewhere else; it is useless without the passphrase */
+      payloadB64: payload.toString('base64'),
       collections: Object.keys(info.counts).length, documents: info.total,
       counts: info.counts, excluded: info.excluded, redacted: info.redacted,
       fields: info.fields, recipients
