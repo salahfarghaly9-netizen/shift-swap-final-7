@@ -500,6 +500,8 @@
   let EARLIER = false, ALLSHIFTS = false;
   const LATE_OPEN = {}, OPEN_SHIFT = {};
 
+  const evMs = v => (typeof v === 'number' ? v : Date.parse(v));
+
   const KINDS = {
     shift: { label: 'Shift', cls: 'lb-k-shift' },
     late: { label: 'Late', cls: 'lb-k-late' },
@@ -513,23 +515,23 @@
   /* Everything that happened today, newest first, from what the board already has. */
   function boardEvents() {
     const out = [];
-    const nowMs = Date.parse(LIVE.now);
-    const todayStart = Date.parse(LIVE.today + 'T00:00:00Z') - 2 * 3600000;
+    const nowMs = evMs(LIVE.now);
+    const todayStart = evMs(LIVE.today + 'T00:00:00Z') - 2 * 3600000;
     LIVE.shifts.filter(s => s.date === LIVE.today).forEach(s => {
-      const st = Date.parse(s.start), en = Date.parse(s.end);
+      const st = evMs(s.start), en = evMs(s.end);
       if (st <= nowMs) out.push({ at: st, kind: 'shift', txt: s.startTime + '\u2013' + s.endTime + ' started \u00b7 ' + s.name });
       if (en <= nowMs) out.push({ at: en, kind: 'shift', txt: s.startTime + '\u2013' + s.endTime + ' ended \u00b7 ' + s.name });
       (s.notes || []).forEach(n => {
-        out.push({ at: Date.parse(n.at), kind: 'note', txt: n.text, by: n.by + (n.category && n.category !== 'Other' ? ' \u00b7 ' + n.category : '') });
+        out.push({ at: evMs(n.at), kind: 'note', txt: n.text, by: n.by + (n.category && n.category !== 'Other' ? ' \u00b7 ' + n.category : '') });
       });
       if (s.mark && s.mark.at) {
         const k = s.mark.kind === 'noshow' ? 'noshow' : 'late';
-        out.push({ at: Date.parse(s.mark.at), kind: k, txt: s.name + ' \u00b7 ' + (k === 'noshow' ? 'did not come' : mins(s.mark.minutes)), by: 'marked by ' + s.mark.by });
+        out.push({ at: evMs(s.mark.at), kind: k, txt: s.name + ' \u00b7 ' + (k === 'noshow' ? 'did not come' : mins(s.mark.minutes)), by: 'marked by ' + s.mark.by });
       }
     });
     (SWAPS || []).forEach(w => {
       if (String(w.status) !== 'Approved') return;
-      const when = Date.parse(w.updatedAt || w.createdAt || 0);
+      const when = evMs(w.updatedAt || w.createdAt || 0);
       if (!(when >= todayStart)) return;
       const sh = w.requesterShift || {};
       const a = w.acceptor && w.acceptor.name, r = w.requester && w.requester.name;
@@ -545,7 +547,7 @@
     const today = LIVE.shifts.filter(s => s.date === LIVE.today);
     const late = today.filter(s => s.mark && s.mark.kind !== 'noshow');
     const ns = today.filter(s => s.mark && s.mark.kind === 'noshow');
-    if (late.length) items.push({ tone: 'warn', title: late.length + ' late today', sub: late.map(s => s.name + ' \u00b7 ' + mins(s.mark.minutes) + ', marked ' + at(Date.parse(s.mark.at))).join('  \u00b7  ') });
+    if (late.length) items.push({ tone: 'warn', title: late.length + ' late today', sub: late.map(s => s.name + ' \u00b7 ' + mins(s.mark.minutes) + ', marked ' + at(evMs(s.mark.at))).join('  \u00b7  ') });
     if (ns.length) items.push({ tone: 'bad', title: ns.length + ' no-show' + (ns.length > 1 ? 's' : '') + ' today', sub: ns.map(s => s.name + ' \u00b7 ' + s.startTime + '\u2013' + s.endTime).join('  \u00b7  ') });
     const noLead = today.filter(s => !s.ended && !s.leader);
     if (noLead.length) items.push({ tone: 'warn', title: noLead.length + ' shift' + (noLead.length > 1 ? 's' : '') + ' with no leader', sub: noLead.map(s => s.startTime + '\u2013' + s.endTime).join('  \u00b7  ') });
@@ -589,7 +591,7 @@
   function nowCard() {
     const running = LIVE.shifts.filter(s => s.onNow);
     if (!running.length) {
-      const next = LIVE.shifts.filter(s => s.upcoming).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
+      const next = LIVE.shifts.filter(s => s.upcoming).sort((a, b) => evMs(a.start) - evMs(b.start))[0];
       return '<div class="lb-card"><div class="lb-nowtop"><div class="lb-time">Nobody on shift</div>' +
         '<div class="lb-pill">' + (next ? 'next ' + E(next.startTime) : 'clear') + '</div></div>' +
         '<div class="lb-who2" style="margin-top:6px">' + (next ? 'Next: ' + E(next.startTime) + '\u2013' + E(next.endTime) + ' \u00b7 ' + E(next.name) : 'No more shifts today.') + '</div></div>';
@@ -637,7 +639,7 @@
   }
 
   function laterHtml() {
-    const later = LIVE.shifts.filter(s => s.upcoming).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const later = LIVE.shifts.filter(s => s.upcoming).sort((a, b) => evMs(a.start) - evMs(b.start));
     const next = later[0];
     const today = LIVE.shifts.filter(s => s.date === LIVE.today);
     let html = '<div class="lb-sec">Later</div>';
