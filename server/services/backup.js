@@ -77,7 +77,7 @@ function scrub(doc, removed, depth) {
     }
   }
   /* a mail-server block carries a login name next to its password */
-  if (doc.host && doc.port && typeof doc.user === 'string') {
+  if (doc.host && doc.port && doc.from && typeof doc.user === 'string') {
     delete doc.user;
     removed.add('user (mail login)');
   }
